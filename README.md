@@ -48,7 +48,8 @@ A new song starts with the first four. A song holds up to eight, with at most tw
   the end of the song, then starts again from the first scene until you press PLAY. Zooming in or out while playing switches between the two.
 - REC counts four beats, then loops the scene and adds what you play. It clicks on each beat until the scene has drums.
 - Turning down past the last scene asks about a new one. SEL copies a scene, and KNOB 1 picks which. SEQ starts an empty
-  one. Nothing is made until one of them is pressed. On the HOME page, SEL copies any scene to the end.
+  one. Nothing is made until one of them is pressed. This works zoomed in and
+  on the HOME page. There, SEL also copies any scene to the end.
 - On the HOME page, SEQ clears the highlighted clip. On an empty clip, SEQ twice removes the whole scene. ARP brings either
   back.
 - On the HOME page, KNOB 4 moves the highlighted scene up or down the song.

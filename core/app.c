@@ -905,7 +905,7 @@ static void updown(int n)
     int to = lim(V.scene + n, 0, S->nscene - 1);
     if (to != V.scene)
         go_scene(to);
-    else if (n > 0 && (V.page == PG_CLIP || V.page == PG_WRITE) && gap > 200 && !carry.on) {    /* the place for a new scene. Nothing is made until SEL or SEQ */
+    else if (n > 0 && (V.page == PG_CLIP || V.page == PG_WRITE || V.page == PG_MAP) && gap > 200 && !carry.on) {    /* the place for a new scene. Nothing is made until SEL or SEQ */
         if (S->nscene >= NSCENE)
             say("The song is full", "");
         else {
@@ -1284,9 +1284,10 @@ static void draw_clip(void)
 static void draw_map(void)
 {
     char t[24], u[8];
-    int top = V.scene > 3 ? V.scene - 3 : 0;
-    if (top > S->nscene - 5)
-        top = S->nscene > 5 ? S->nscene - 5 : 0;
+    const int all = S->nscene + (S->nscene < NSCENE), at = V.scene + ghost;      /* with the place for a new scene */
+    int top = at > 3 ? at - 3 : 0;
+    if (top > all - 5)
+        top = all > 5 ? all - 5 : 0;
     const int pitch = S->ndood < 5 ? 45 : 180 / S->ndood, w = pitch - 3;
     for (int tr = 0; tr < S->ndood; tr++) {
         int n = 0;
@@ -1297,17 +1298,34 @@ static void draw_map(void)
         if (!sound_audible(tr))
             rect(60 + tr * pitch + w / 2 - n * 3, 24, n * 6, 1, GREY);
     }
-    for (int i = 0; i < 5 && top + i < S->nscene; i++) {
+    for (int i = 0; i < 5 && top + i < all; i++) {
         int sc = top + i, y = 32 + i * 32;
+        if (sc == S->nscene) {
+            const int wide = S->ndood < 4 ? 177 : S->ndood * pitch - 3, mid = 60 + wide / 2;
+            const uint16_t c = ghost ? WHITE : GREY;
+            for (int k = 0; k < wide; k += 8)
+                rect(60 + k, y, wide - k < 4 ? wide - k : 4, 1, c), rect(60 + k, y + 27, wide - k < 4 ? wide - k : 4, 1, c);
+            for (int k = 0; k < 28; k += 8)
+                rect(60, y + k, 1, 4, c), rect(59 + wide, y + k, 1, 4, c);
+            if (ghost) {
+                text(2, y + 2, "New?", WHITE, 0);
+                song_scene_title(S, ghost_src, t);
+                char s[32];
+                join(s, "SEL  copy ", t);
+                centre(mid, y + 2, s, WHITE), centre(mid, y + 14, "SEQ  start empty", WHITE);
+            } else
+                centre(mid, y + 8, "+ new scene", GREY);
+            continue;
+        }
         song_scene_title(S, sc, t);
-        text(2, y + 2, t, sc == V.scene ? WHITE : GREY, 0);
+        text(2, y + 2, t, sc == at ? WHITE : GREY, 0);
         if (S->scene[sc].repeats > 1) {
             number(u, S->scene[sc].repeats);
             join(t, "x", u);
             text(2, y + 15, t, GREY, 0);
         }
         for (int tr = 0; tr < S->ndood; tr++) {
-            int here = sc == V.scene && tr == V.trk;
+            int here = sc == at && tr == V.trk;
             int put = here && carry.on && is_kit(S, carry.trk) == is_kit(S, tr);   /* what SAVE would put here */
             roll(put ? carry.scene : sc, put ? carry.trk : tr, 60 + tr * pitch, y, w, 28, here);
             if (carry.on && sc == carry.scene && tr == carry.trk)
@@ -1772,6 +1790,8 @@ void app_frame(uint32_t ms)
         centre(120, 193, t, pl.rec ? RED : WHITE);
     } else if (carry.on)
         centre(120, 193, "SAVE puts a copy here  SEQ cancels", WHITE);
+    else if (V.page == PG_MAP && ghost)
+        centre(120, 193, "Turn back up to cancel", GREY);
     else if (V.page == PG_MAP) {
         int n;
         song_clip(S, V.scene, V.trk, &n);

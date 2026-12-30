@@ -631,6 +631,27 @@ static void t_clear(void)                                  /* SEQ on the song pa
     tap(B_ARP);
     CHECK(app_song.nscene == 5 && app_song.nnote == was.nnote && !memcmp(app_song.note, was.note, was.nnote * sizeof(note_t)), "one ARP brings back the scene and the clip");
 }
+static void t_new(void)                                    /* a new scene from the song page */
+{
+    boot(), song_demo(&app_song), app_song_changed(), tap(B_HOME), step(EN_SELECT, 4), shot("build/g0.ppm");
+    CHECK(app_song.nscene == 5 && app_view.scene == 4, "at the last scene");
+    step(EN_SELECT, 1), shot("build/g1.ppm");
+    CHECK(app_song.nscene == 5, "down from the last scene only asks");
+    step(EN_SELECT, -1), tap(B_SAVE), tap(B_SEQ);
+    CHECK(app_song.nscene == 5, "up cancels");
+    step(EN_SELECT, 1), tap(B_SEQ);
+    CHECK(app_song.nscene == 6 && app_view.scene == 5 && song_scene_empty(&app_song, 5) && app_view.page == PG_MAP, "SEQ makes an empty one");
+    step(EN_SELECT, 1), app_enc(EN_K1, -3), tap(B_SEL);
+    CHECK(app_song.nscene == 7 && count_clip(6, 0) == count_clip(2, 0) && count_clip(6, 0), "SEL copies the scene KNOB 1 picks");
+    step(EN_SELECT, 1), tap(B_HOME);
+    CHECK(app_song.nscene == 7 && app_view.page == PG_CLIP, "HOME leaves without making one");
+    boot(), tap(B_HOME), step(EN_ALGO, 1), shot("build/g2.ppm");
+    for (int i = 0; i < 40; i++) step(EN_SELECT, 1), tap(B_SEQ);
+    CHECK(app_song.nscene == NSCENE && song_valid(&app_song), "up to the most a song holds");
+    shot("build/g3.ppm");
+    while (app_song.ndood > 1) song_remove_dood(&app_song, 1);
+    app_song.nscene = 1, app_song_changed(), tap(B_HOME), step(EN_SELECT, 1), shot("build/g4.ppm");
+}
 static void t_round(void)                                  /* a song of one scene, one bar, twice */
 {
     boot(), song_add(&app_song, 0, 0, 0, 24, 0, 100), app_song.scene[0].bars[0] = 1, app_song.scene[0].repeats = 2, app_song_changed(), tap(B_HOME), tap(B_PLAY);
@@ -738,7 +759,7 @@ static void t_sound(void)
 int main(int argc, char **argv)
 {
     int all = argc < 2;
-    if (all || !strcmp(argv[1], "logic")) t_song(), t_record(), t_scenes(), t_notes(), t_copy(), t_move(), t_faces(), t_doodads(), t_old(), t_shelf(), t_length(), t_clear(), t_round(), t_play(), t_save();
+    if (all || !strcmp(argv[1], "logic")) t_song(), t_record(), t_scenes(), t_notes(), t_copy(), t_move(), t_faces(), t_doodads(), t_old(), t_shelf(), t_length(), t_clear(), t_new(), t_round(), t_play(), t_save();
     if (all || !strcmp(argv[1], "write")) t_write();
     if (all || !strcmp(argv[1], "mixer")) t_mixer();
     if (all || !strcmp(argv[1], "heard1")) t_heard(0, 3);
