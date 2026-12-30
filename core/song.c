@@ -173,6 +173,23 @@ int song_copy_clip(song_t *s, int sc, int tr, int to_sc, int to_tr)
     s->scene[to_sc].bars[to_tr] = s->scene[sc].bars[tr];
     return 1;
 }
+int song_repeat(song_t *s, int sc, int tr, int from, int to)
+{
+    int n, k = 0, more = 0, a = song_clip(s, sc, tr, &n);
+    while (k < n && s->note[a + k].at < from * BAR)
+        k++;
+    for (int i = a; i < a + k; i++)
+        for (int at = s->note[i].at + from * BAR; at < to * BAR; at += from * BAR)
+            more++;
+    if (s->nnote + more > NNOTE)
+        return 0;
+    for (int i = 0; i < k; i++) {                          /* (the new ones go after these) */
+        const note_t q = s->note[a + i];
+        for (int at = q.at + from * BAR; at < to * BAR; at += from * BAR)
+            song_add(s, sc, tr, at, q.len, q.pitch, q.vel);
+    }
+    return 1;
+}
 static int scene_notes(const song_t *s, int sc, int *n)
 {
     int a = lower(s, (uint32_t)sc << 24);

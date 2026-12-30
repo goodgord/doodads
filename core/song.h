@@ -32,10 +32,10 @@ typedef struct {
     uint32_t magic;
     uint16_t tempo;                     /* beats a minute times 10 */
     uint8_t nscene, quant;
-    uint8_t ndood, spare1[3];
+    uint8_t ndood, word[2], colour;      /* its title is two words from shelf.c's lists */
     dood_t dood[MAXD];
     scene_t scene[NSCENE];
-    uint16_t nnote, spare;
+    uint16_t nnote, made;               /* made: songs in the order they were begun, 0 not yet numbered */
     note_t note[NNOTE];
 } song_t;
 
@@ -53,6 +53,7 @@ int song_find(const song_t *s, int sc, int tr, int at, int pitch);  /* that note
 int song_change(song_t *s, int i, int at, int pitch);            /* note i moved: 1; 0 when another is there already */
 void song_cut(song_t *s, int i);                                 /* note i gone */
 void song_clear(song_t *s, int sc, int tr);
+int song_repeat(song_t *s, int sc, int tr, int from, int to);     /* the first from bars again and again, up to bar to. 0: no room, and nothing added */
 int song_copy_clip(song_t *s, int sc, int tr, int to_sc, int to_tr);   /* its notes and length, in place of what was there; 0: no room, or a kit and not */
 void song_swap_scene(song_t *s, int sc);                         /* sc and the one after it change places */
 int song_copy_scene(song_t *s, int sc);                          /* a copy at the end: its number, -1 no room */

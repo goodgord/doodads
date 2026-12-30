@@ -53,8 +53,8 @@ static uint32_t blend(uint32_t a, uint32_t b, float t)
 enum { M_PLAIN, M_PLASTIC, M_BRUSHED, M_WOOD, M_WOOD_UP, M_TWEED, M_HAMMER, M_CLOTH, M_BAKELITE };
 static void sheet(int x, int y, int w, int h, uint32_t top, uint32_t bot, int mat)
 {
-    for (int j = 0; j < h; j++)
-        for (int i = 0; i < w; i++) {
+    for (int j = y < qy0 ? qy0 - y : 0; j < h && y + j < qy1; j++)
+        for (int i = x < qx0 ? qx0 - x : 0; i < w && x + i < qx1; i++) {
             const int X = x + i, Y = y + j;
             uint32_t c = blend(top, bot, (float)j / (float)h);
             float k = 1.0f;
@@ -887,4 +887,72 @@ void face(const face_t *q)
     pen(0.0f, 0.0f, 1.0f);
     memcpy(app_fb, plate_get(q->type), SCR * SCR * sizeof app_fb[0]);
     L[q->type](q);
+}
+
+/* ================================================================ the shelf of songs === */
+static const uint32_t TAPE[10] = {0xE8553A, 0xF09A36, 0xF2C14E, 0x5DB37A, 0x1FA79A, 0x4FA3D8, 0x5B6FD0, 0x9B6BC9, 0xE07BA4, 0x8C8A84};
+uint16_t tape_colour(int k) { return H(TAPE[k]); }
+void shelf_back(void) { sheet(0, 17, 240, 173, 0x4A2A18, 0x331B0F, M_WOOD); }
+static void reel(float x, float y, float turn)
+{
+    disc(x, y, 8.5f, H(0xF1EEE6)), disc(x, y, 6.0f, H(0x1A1A1D));
+    for (int i = 0; i < 6; i++) {
+        const float a = turn + (float)i / 6.0f;
+        line(x + cosr(a) * 6.0f, y + sinr(a) * 6.0f, x + cosr(a) * 3.8f, y + sinr(a) * 3.8f, 1.8f, H(0xF1EEE6));
+    }
+}
+void cassette(const cassette_t *c, int y0, int y1)
+{
+    const int X = 14, W = 212, top = qy0, bot = qy1, open = y1 - y0 > 26;
+    const float y = (float)y0, m = 120.0f;
+    const uint16_t ink = H(0x26221E);
+    clip(0, y0 > top ? y0 : top, SCR, y1 < bot ? y1 : bot);
+    if (c->blank) {
+        glaze(0.35f), slab(m, y + 52.0f, 212.0f, 101.0f, 6.0f, BLK_), glaze(1.0f);
+        for (int i = 0; i < W; i += 8)
+            rect(X + i, y0 + 2, 4, 1, GREY), rect(X + i, y0 + 101, 4, 1, GREY);
+        for (int i = 0; i < 99; i += 8)
+            rect(X, y0 + 2 + i, 1, 4, GREY), rect(X + W - 1, y0 + 2 + i, 1, 4, GREY);
+        centre_big(120, y0 + 5, "+ new song", c->hot ? WHITE : GREY);
+        reel(76.0f, y + 58.0f, 0.0f), reel(164.0f, y + 58.0f, 0.0f);
+        glaze(0.55f), slab(m, y + 58.0f, 120.0f, 24.0f, 12.0f, H(0x24140C)), glaze(1.0f);
+        clip(0, top, SCR, bot);
+        return;
+    }
+    soft(m, y + 53.0f, 210.0f, 100.0f, 6.0f, 4.0f, 0.6f);
+    slab(m, y + 52.0f, 212.0f, 102.0f, 6.0f, H(0x101012));
+    sheet(X + 1, y0 + 4, W - 2, open ? 96 : 20, 0x3A3B41, 0x232428, M_PLASTIC);
+    glaze(0.3f), slab(m, y + 2.0f, 204.0f, 1.0f, 0.5f, WHITE), glaze(1.0f);
+    /* the paper label: the title on top, bands of the tape's colour below it */
+    slab(m, y + 42.0f, 196.0f, 75.0f, 4.0f, H(0xF4ECD9));
+    rect(22, y0 + 24, 196, 40, H(TAPE[c->colour])), rect(22, y0 + 28, 196, 2, H(0xF4ECD9)), rect(22, y0 + 32, 196, 1, H(0xF4ECD9));
+    slab(29.0f, y + 13.0f, 6.0f, 13.0f, 1.0f, H(TAPE[c->colour]));
+    text(37, y0 + 6, c->title, ink, 1);
+    if (c->deck)                                           /* the one in the deck */
+        lamp(207.0f, y + 14.0f, 3.2f, 0xFF3322, c->on ? 1.0f : 0.55f);
+    if (open) {
+        slab(m, y + 49.0f, 124.0f, 27.0f, 13.5f, H(0xF4ECD9)), slab(m, y + 49.0f, 120.0f, 24.0f, 12.0f, H(0x18181B));
+        reel(76.0f, y + 49.0f, c->turn), reel(164.0f, y + 49.0f, c->turn);
+        /* the tape on each reel, seen through the window between them: a longer song has more on the second */
+        const int lo = y0 + 41 > top ? y0 + 41 : top, end = y1 < bot ? y1 : bot, hi = y0 + 58 < end ? y0 + 58 : end;
+        if (hi > lo) {
+            clip(94, lo, 146, hi);
+            rect(94, y0 + 41, 52, 17, H(0x6A5548));
+            disc(76.0f, y + 49.0f, 44.0f - 20.0f * c->full, H(0x2A1C16)), disc(164.0f, y + 49.0f, 24.0f + 20.0f * c->full, H(0x2A1C16));
+        }
+        clip(0, y0 > top ? y0 : top, SCR, end);
+        glaze(0.10f), quad((float[]){94.0f, y + 40.0f, 120.0f, y + 40.0f, 108.0f, y + 58.0f, 94.0f, y + 58.0f}, WHITE), glaze(1.0f);
+        text(27, y0 + 66, c->about, ink, 0);
+        /* the thick part at the bottom, with its holes, and a lamp for each doodad */
+        quad((float[]){44.0f, y + 83.0f, 196.0f, y + 83.0f, 204.0f, y + 102.0f, 36.0f, y + 102.0f}, H(0x141416));
+        quad((float[]){45.0f, y + 84.5f, 195.0f, y + 84.5f, 202.5f, y + 102.0f, 37.5f, y + 102.0f}, H(0x34353B));
+        for (int i = 0; i < c->ndood; i++)
+            slab(m + ((float)i - (float)(c->ndood - 1) * 0.5f) * 15.0f, y + 93.0f, 11.0f, 7.0f, 2.0f, c->dood[i]);
+        disc(52.0f, y + 94.0f, 3.0f, BLK_), disc(188.0f, y + 94.0f, 3.0f, BLK_);
+        screw(20.0f, y + 96.0f, 2.8f, 0.1f), screw(220.0f, y + 96.0f, 2.8f, 0.3f);
+        if (c->hot)
+            for (int i = 0; i < 2; i++)
+                rect(X - 3, y0 + 8, 2, 90, WHITE), rect(X + W + 1, y0 + 8, 2, 90, WHITE);
+    }
+    clip(0, top, SCR, bot);
 }

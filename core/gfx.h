@@ -40,5 +40,10 @@ typedef struct {
     uint32_t t;
 } face_t;
 void face(const face_t *q);
+/* a song's tape: its whole face from y0, cut off at y1 */
+typedef struct { char title[24], about[40]; int colour, blank, hot, deck, on, ndood; uint16_t dood[8]; float turn, full; } cassette_t;
+void cassette(const cassette_t *c, int y0, int y1);
+void shelf_back(void);
+uint16_t tape_colour(int k);
 void face_warm(void);                                      /* draws every plate now, where there is memory to keep them */
 #endif

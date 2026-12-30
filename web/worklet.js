@@ -1,29 +1,54 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // The whole instrument runs here, on the browser's audio thread. The page sends the controls in. The screen goes
-// back about 60 times a second, and the song goes back a second after it last changed so the page can save it.
+// back about 60 times a second, and each song goes back when it is written to its place, so the page can save it.
 class Doodads extends AudioWorkletProcessor {
   constructor(o) {
     super();
     const e = this.e = new WebAssembly.Instance(new WebAssembly.Module(o.processorOptions.wasm), {}).exports;
-    e.boot(); e.warm();
-    if (o.processorOptions.song) this.load(o.processorOptions.song);
-    this.t = 0; this.saved = e.changes(); this.seen = this.saved; this.quiet = 0; this.master = 0.8; this.gain = 0.8;
+    const { songs, deck, old, seed } = o.processorOptions;
+    for (const [i, b] of songs) if (i < e.places() && b.length === e.song_bytes()) { this.mem(e.store_at(i), b.length).set(b); e.store_put(i); }
+    e.boot(seed, deck); e.warm();
+    if (old) this.add(old);
+    this.t = 0; this.master = 0.8; this.gain = 0.8; this.deck = -1;
     this.port.onmessage = ({ data: m }) => {
       if (m.k === "key") e.key(m.i, m.on);
       else if (m.k === "button") e.button(m.i, m.on);
       else if (m.k === "enc") e.enc(m.i, m.n);
       else if (m.k === "master") this.master = m.v;
-      else if (m.k === "demo") { e.demo(); this.send(); }
-      else if (m.k === "new") { e.boot(); this.send(); }
+      else if (m.k === "demo") this.port.postMessage({ demo: e.demo() });
+      else if (m.k === "open") this.open(m.b);
+      else if (m.k === "save") this.save(m.all);
     };
+    this.pass();
   }
-  bytes() { return new Uint8Array(this.e.memory.buffer, this.e.song_at(), this.e.song_bytes()); }
-  load(b) {
-    if (b.length > this.e.song_bytes()) return;
-    new Uint8Array(this.e.memory.buffer, this.e.inbox_at(), b.length).set(b);
-    this.e.load(b.length);
+  mem(at, n) { return new Uint8Array(this.e.memory.buffer, at, n); }
+  add(b) {
+    const size = this.e.song_bytes();
+    if (b.length > size) return 0;
+    this.mem(this.e.inbox_at(), b.length).set(b);
+    return this.e.add(b.length);
   }
-  send() { this.saved = this.e.changes(); this.port.postMessage({ song: this.bytes().slice() }); }
+  open(b) {                     // a file holds one song or several, one after another
+    const size = this.e.song_bytes();
+    let n = 0, all = 0;
+    if (b.length > size && b.length % size === 0) for (let i = 0; i < b.length; i += size) { all++; n += this.add(b.subarray(i, i + size)); }
+    else { all = 1; n = this.add(b); }
+    this.port.postMessage({ opened: n, of: all });
+  }
+  save(all) {
+    const e = this.e, size = e.song_bytes(), list = [];
+    e.keep();
+    if (all) { for (let i = 0, s; i < e.places() && (s = e.nth(i)) >= 0; i++) list.push(s); } else list.push(e.deck());
+    const have = list.filter((s) => e.store_has(s)), file = new Uint8Array(have.length * size);
+    have.forEach((s, i) => file.set(this.mem(e.store_at(s), size), i * size));
+    const t = this.mem(e.title_at(), 24);
+    this.port.postMessage({ file, title: all ? "All songs" : String.fromCharCode(...t.subarray(0, t.indexOf(0))) });
+  }
+  pass() {                      // what changed on the shelf goes to the page
+    const e = this.e;
+    for (let i; (i = e.store_fresh()) >= 0;) this.port.postMessage({ place: i, song: e.store_has(i) ? this.mem(e.store_at(i), e.song_bytes()).slice() : null });
+    if (e.deck() !== this.deck) this.port.postMessage({ deck: this.deck = e.deck() });
+  }
   process(_, [out]) {
     const e = this.e, n = out[0].length, s = new Float32Array(e.memory.buffer, e.sound_at(), 256);
     e.render(n);
@@ -36,9 +61,7 @@ class Doodads extends AudioWorkletProcessor {
       const ms = Math.round(this.t / 44.1);
       this.t = 0;
       e.frame(ms);
-      const c = e.changes();
-      if (c !== this.seen) { this.seen = c; this.quiet = 0; } else this.quiet += ms;
-      if (c !== this.saved && this.quiet > 1000) this.send();
+      this.pass();
       const px = new Uint16Array(e.memory.buffer, e.screen_at(), 57600).slice();
       this.port.postMessage({ px }, [px.buffer]);
     }

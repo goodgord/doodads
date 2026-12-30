@@ -8,6 +8,8 @@ It runs in a browser. It does not run on the FM-1 yet.
 
 ![The ten doodads' faceplates](docs/faceplates.png)
 
+![Songs on the shelf](docs/songs.png)
+
 ## Try it
 
 Play it at <https://goodgord.github.io/doodads/>. To run it on your own computer instead, read on.
@@ -18,8 +20,9 @@ On a Mac, with clang, Python 3 and Rust installed:
 ./build.sh play
 ```
 
-Open <http://localhost:8137/doodads.html> and click the screen. The page lists the controls. It saves your song in the
-browser, one song at a time.
+Open <http://localhost:8137/doodads.html> and click the screen. The page lists the Your songs are saved in the
+browser as you work. The buttons under the instrument save them to files and open them again, which is how to move songs to
+another browser or computer. Only one tab can have Doodads open at a time.
 
 ## The doodads
 
@@ -47,12 +50,19 @@ A new song starts with the first four. A song holds up to eight, with at most tw
 - Turning down past the last scene asks about a new one. SEL copies a scene, and KNOB 1 picks which. SEQ starts an empty
   one. Nothing is made until one of them is pressed. On the HOME page, SEL copies any scene to the end.
 - On the HOME page, KNOB 4 moves the highlighted scene up or down the song.
+- GLO shows all your songs as cassettes on a shelf. SELECT chooses one, SEL opens it, PLAY plays it, SAVE copies it, and SEQ
+  twice removes it. ARP brings back the last one removed. KNOBS 1 and 2 change the two words of its title, and KNOB 3 its
+  colour. The empty tape at the end starts a new song. The shelf holds 32 songs.
+- A song is saved a second after each change, and when you open another one. There is no save button to remember.
 - SAVE copies one clip: press it on the clip, move to another place, and press it again. SEQ cancels. The copy replaces
   what was there and takes the same length. It works on the HOME page and zoomed in. Drums only copy to drums.
 - Turning right past the last doodad opens the chooser. SEL adds the doodad on screen and HOME cancels.
 - A tap on SEL opens a doodad, with its sounds and all its knobs. ENV, LFO and FX open it at those knobs.
 - A slow turn of ALGORITHM goes through a clip's notes, then on to the next doodad. A quick spin skips the notes. The four
   knobs change the highlighted note's pitch, start, length and loudness, and SEQ removes it.
+- Zoomed in with no note highlighted, KNOB 1 sets the clip's length, up to 16 bars. The new bars repeat the ones it had, and
+  turning back takes them away again. ARP undoes the whole change. KNOB 2 sets the recording's timing and KNOB 3 the level.
+  EDIT switches the knobs to the doodad's sound, and back. SEQ twice clears the clip.
 - A copy has its own notes, so changing it does not change the original.
 - A song holds 32 scenes and 2,048 notes.
 
@@ -64,6 +74,7 @@ Both need clang and Python 3. The browser build also needs a WebAssembly linker,
 | Folder | What is in it |
 | --- | --- |
 | `core/song.c` | the song and the ways to change it |
+| `core/shelf.c` | the songs kept on the instrument, and their titles |
 | `core/player.c` | playing and recording |
 | `core/sound.c` | LOOM-8's engines, kit, delay, reverb and master, connected to the player |
 | `core/app.c` | the controls and the 240 x 240 screen |

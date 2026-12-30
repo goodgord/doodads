@@ -20,8 +20,9 @@ canvas { width: 100%; aspect-ratio: 1; image-rendering: pixelated; display: bloc
 .knob { display: grid; justify-items: center; gap: 5px; font-size: 12px; color: var(--soft); text-align: center; }
 .dial { width: 52px; height: 52px; border-radius: 50%; background: #34373d; border: 1px solid #50545c; position: relative; cursor: ns-resize; padding: 0; }
 .dial::after { content: ""; position: absolute; left: 50%; top: 5px; width: 3px; height: 14px; margin-left: -1.5px; background: #fff; border-radius: 2px; transform-origin: 1.5px 20px; transform: rotate(var(--a, 0deg)); }
-.btns { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.btns { display: flex; flex-wrap: wrap; gap: 8px 6px; justify-content: center; }
 .btn, .plain { background: #34373d; color: var(--text); border: 1px solid #50545c; border-radius: 7px; font: inherit; font-size: 13px; padding: 8px 12px; cursor: pointer; }
+.btn { padding: 8px 9px; }
 .btn small { color: var(--soft); margin-left: 5px; }
 .btn.on { background: #6b7079; }
 .dial:focus-visible, .btn:focus-visible, .plain:focus-visible, #start:focus-visible { outline: 2px solid #85B7EB; outline-offset: 2px; }
@@ -49,7 +50,7 @@ canvas { width: 100%; aspect-ratio: 1; image-rendering: pixelated; display: bloc
   <div class="btns" id="btns"></div>
   <div id="keys"></div>
 </div>
-<div id="song"><button class="plain" id="demo">Load the demo song</button><button class="plain" id="new">Start a new song</button><span id="note" aria-live="polite">Your song is saved in this browser.</span></div>
+<div id="song"><button class="plain" id="demo">Add the demo song</button><button class="plain" id="open">Open a song file</button><button class="plain" id="save">Save this song to a file</button><button class="plain" id="saveall">Save all songs to a file</button><input type="file" id="file" accept=".doodad" multiple hidden><span id="note" aria-live="polite">Your songs are saved in this browser as you go.</span></div>
 <ul id="help">
   <li><b>Up and down</b> move between scenes. Down from the last one asks about a new scene: Shift (SEL) copies, Delete (SEQ) starts empty, up cancels.</li>
   <li><b>Left and right</b> step through the notes of a clip, then go on to the next doodad. Hold the key, or spin the ALGORITHM knob, to skip the notes.</li>
@@ -60,8 +61,9 @@ canvas { width: 100%; aspect-ratio: 1; image-rendering: pixelated; display: bloc
   <li><b>Space</b> (PLAY) loops the scene in view. On the HOME page it plays from there to the end of the song. Press it again to stop.</li>
   <li><b>Up or down while playing</b> picks the scene that comes next.</li>
   <li><b>Tab</b> (HOME) shows the whole song. Going in or out while playing switches between looping the scene and playing the song. There the knobs set the scene's title, its repeats and the tempo, and KNOB 4 moves the scene up or down the song.</li>
+  <li><b>1</b> (GLO) shows all your songs, each on its own tape. Up and down choose one. Shift (SEL) opens it, Space (PLAY) plays it, 0 (SAVE) copies it, and Delete (SEQ) twice removes it. Backspace (ARP) brings back the last one removed. The knobs change its title and colour. The empty tape at the end starts a new song. Songs save by themselves.</li>
   <li><b>0</b> (SAVE) copies one clip. Press it on the clip, move to another scene or doodad, and press it again. It replaces what was there. Delete (SEQ) cancels.</li>
-  <li><b>Backquote</b> (EDIT) sets this clip's length, the recording's timing and the doodad's level.</li>
+  <li><b>Zoomed in, with no note highlighted,</b> KNOB 1 sets the clip's length, up to 16 bars. The new bars repeat the ones it had. KNOB 2 sets the recording's timing and KNOB 3 the doodad's level. Backquote (EDIT) switches the knobs to the sound, and back. Delete (SEQ) twice clears the clip.</li>
   <li><b>Backspace</b> (ARP) undoes the last recording, note change, copy or removal. Press it again to redo.</li>
   <li><b>Hold Shift</b> (SEL) while you play for louder notes. On Squelcher they are accents.</li>
   <li><b>Knobs:</b> scroll over one, or drag it up and down. <b>- and =</b> change the sound. <b>[ and ]</b> change the octave.</li>
@@ -69,7 +71,7 @@ canvas { width: 100%; aspect-ratio: 1; image-rendering: pixelated; display: bloc
 </main>
 <script>
 const WASM = "@@WASM@@", WORKLET = @@WORKLET@@;
-const $ = (i) => document.getElementById(i), KEEP = "doodads.song";
+const $ = (i) => document.getElementById(i), OLD = "doodads.song", TAPE = "doodads.tape.", DECK = "doodads.deck", MOVED = "doodads.moved", PLACES = 32;
 let port = null;
 const send = (m) => port && port.postMessage(m);
 const un64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
@@ -87,7 +89,8 @@ function paint() {
   requestAnimationFrame(paint);
 }
 
-let starting = false;
+let starting = false, locked = false;
+const tell = (t) => { $("note").textContent = t; };
 async function start() {
   if (starting) return;
   if (!window.isSecureContext) { $("start").textContent = "This browser only plays sound from a web address. Run ./build.sh play instead."; return; }
@@ -96,13 +99,36 @@ async function start() {
     const ac = new AudioContext({ sampleRate: 44100, latencyHint: "interactive" });
     const url = URL.createObjectURL(new Blob([WORKLET], { type: "text/javascript" }));
     await ac.audioWorklet.addModule(url);
-    let song = null;
-    try { const s = localStorage.getItem(KEEP); if (s) song = un64(s); if (song && song.length === 16612) localStorage.setItem(KEEP + ".first", s); /* the first layout: kept as it was */ } catch {}
-    const node = new AudioWorkletNode(ac, "doodads", { numberOfInputs: 0, outputChannelCount: [2], processorOptions: { wasm: un64(WASM), song } });
+    /* one tab at a time: two would write over each other's songs */
+    if (!locked && navigator.locks) locked = await new Promise((done) => {
+      navigator.locks.request("doodads", { ifAvailable: true }, (l) => { done(!!l); return l && new Promise(() => {}); }).catch(() => done(true));
+    });
+    if (!locked && navigator.locks) { ac.close(); starting = false; $("start").textContent = "Doodads is open in another tab. Close that one, then click here."; return; }
+    const songs = [];
+    let deck = -1, old = null;
+    try {
+      for (let i = 0; i < PLACES; i++) { const t = localStorage.getItem(TAPE + i); if (t) songs.push([i, un64(t)]); }
+      deck = Number(localStorage.getItem(DECK) ?? -1);
+      const t = localStorage.getItem(OLD);           /* from when there was one song: it goes on the shelf, and the old copy is left alone */
+      if (t && !localStorage.getItem(MOVED)) old = un64(t);
+    } catch {}
+    const seed = crypto.getRandomValues(new Uint32Array(1))[0];
+    const node = new AudioWorkletNode(ac, "doodads", { numberOfInputs: 0, outputChannelCount: [2], processorOptions: { wasm: un64(WASM), songs, deck, old, seed } });
     node.onprocessorerror = () => { $("note").textContent = "The sound engine stopped. Reload the page to start it again."; };
     node.port.onmessage = ({ data: m }) => {
       if (m.px) shown = m.px;
-      if (m.song) try { localStorage.setItem(KEEP, to64(m.song)); } catch { $("note").textContent = "This browser would not save the song."; }
+      if ("place" in m) try {
+        if (m.song) { localStorage.setItem(TAPE + m.place, to64(m.song)); if (old) localStorage.setItem(MOVED, "1"); }
+        else localStorage.removeItem(TAPE + m.place);
+      } catch { tell("This browser would not save the song. Save it to a file."); }
+      if ("deck" in m) try { localStorage.setItem(DECK, m.deck); } catch {}
+      if ("demo" in m) tell(m.demo ? "The demo song is added." : "There is no room for another song.");
+      if ("opened" in m) tell(m.opened === m.of ? (m.of > 1 ? m.of + " songs added." : "The song is added.") : m.opened + " of " + m.of + " added. The rest did not fit, or are not Doodads songs.");
+      if (m.file) {
+        if (!m.file.length) { tell("There is nothing in this song to save yet."); return; }
+        const a = document.createElement("a"), url = URL.createObjectURL(new Blob([m.file]));
+        a.href = url; a.download = m.title + ".doodad"; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
     };
     node.connect(ac.destination);
     port = node.port;
@@ -137,7 +163,7 @@ dial("right", "MASTER: volume", (n) => { master = Math.min(1.25, Math.max(0, mas
 for (let i = 0; i < 4; i++) dial("k4", "KNOB " + (i + 1), enc(3 + i));
 
 /* buttons, in the firmware's numbers */
-const BTN = [["HOME", 6, "tab"], ["EDIT", 4, "`"], ["SEL", 1, "shift"], ["SAVE", 7, "0"], ["SEQ", 9, "del"], ["ENV", 2, "7"], ["LFO", 3, "8"], ["FX", 0, "9"], ["ARP", 8, "backspace"], ["PLAY", 10, "space"], ["REC", 11, "enter"], ["OCT -", 12, "["], ["OCT +", 13, "]"]];
+const BTN = [["HOME", 6, "tab"], ["EDIT", 4, "`"], ["SEL", 1, "shift"], ["SAVE", 7, "0"], ["SEQ", 9, "del"], ["ENV", 2, "7"], ["LFO", 3, "8"], ["FX", 0, "9"], ["GLO", 5, "1"], ["ARP", 8, "backspace"], ["PLAY", 10, "space"], ["REC", 11, "enter"], ["OCT -", 12, "["], ["OCT +", 13, "]"]];
 const btnEl = {}, hold = new Map();
 const press = (i, on) => { btnEl[i].classList.toggle("on", on); send({ k: "button", i, on }); };
 for (const [t, i, key] of BTN) {
@@ -176,7 +202,7 @@ $("keys").onpointerdown = (e) => { e.preventDefault(); $("keys").setPointerCaptu
 $("keys").onpointermove = (e) => { if (under.has(e.pointerId)) slide(e); };
 $("keys").onpointerup = $("keys").onpointercancel = (e) => { const k = under.get(e.pointerId); if (k >= 0) note(k, false, e.pointerId); under.delete(e.pointerId); };
 
-const KB = { Digit0: 7, Digit7: 2, Digit8: 3, Digit9: 0, Tab: 6, Backquote: 4, ShiftLeft: 1, ShiftRight: 1, Delete: 9, Backspace: 8, Space: 10, Enter: 11, BracketLeft: 12, BracketRight: 13 };
+const KB = { Digit0: 7, Digit1: 5, Digit7: 2, Digit8: 3, Digit9: 0, Tab: 6, Backquote: 4, ShiftLeft: 1, ShiftRight: 1, Delete: 9, Backspace: 8, Space: 10, Enter: 11, BracketLeft: 12, BracketRight: 13 };
 const TURN = { ArrowLeft: [1, -1], ArrowRight: [1, 1], ArrowUp: [0, -1], ArrowDown: [0, 1], Minus: [2, -1], Equal: [2, 1] };
 addEventListener("keydown", (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey || !port) return;
@@ -198,17 +224,14 @@ const up = (code) => {
 addEventListener("keyup", (e) => up(e.code));
 addEventListener("blur", () => { TYPE.forEach(up); [...hold.keys()].forEach(up); });
 
-/* both of these replace the song, so they ask once more first */
-for (const [id, k] of [["demo", "demo"], ["new", "new"]]) {
-  const b = $(id), face = b.textContent;
-  let sure = 0;
-  b.onclick = async () => {
-    if (!sure) { b.textContent = "This replaces your song. Click again"; sure = setTimeout(() => { sure = 0; b.textContent = face; }, 4000); return; }
-    clearTimeout(sure); sure = 0; b.textContent = face; b.blur();
-    if (!port) await start();
-    send({ k });
-  };
-}
+const act = (id, f) => { $(id).onclick = async () => { $(id).blur(); if (!port) await start(); if (port) f(); }; };
+act("demo", () => send({ k: "demo" })); act("save", () => send({ k: "save" })); act("saveall", () => send({ k: "save", all: true }));
+$("open").onclick = () => { $("open").blur(); $("file").click(); };
+$("file").onchange = async () => {
+  if (!port) await start();
+  if (port) for (const f of $("file").files) send({ k: "open", b: new Uint8Array(await f.arrayBuffer()) });
+  $("file").value = "";
+};
 </script>
 </body>
 </html>

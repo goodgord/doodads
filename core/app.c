@@ -3,6 +3,7 @@
 #include "app.h"
 #include "gfx.h"
 #include "player.h"
+#include "shelf.h"
 #include "sound.h"
 #include <string.h>
 
@@ -26,6 +27,12 @@ static uint32_t remove_ms;                                 /* SEQ pressed once o
 static struct { uint8_t on, pitch; uint16_t at; } nt;      /* the highlighted note in the clip in view */
 static uint32_t nt_edit_ms, move_ms;                       /* the last turn of a run that one undo takes back, 0 none */
 static struct { uint8_t on, scene, trk; } carry;           /* the clip SAVE picked up, until SAVE puts a copy down */
+
+static uint32_t kept, seen_changes, quiet_ms, boot_seed = 1;   /* changes as last written to the shelf */
+static int tape_at;                                        /* the shelf's highlighted tape; the count is the blank one */
+static float tape_cam;
+static struct { uint8_t on, scene, trk; uint32_t changes, edits, ms; } grow;  /* a run of turns of the clip's length */
+static uint8_t told;                                       /* where the songs are, said once */
 
 /* ---- undo: the notes, scenes and doodads before the last change; undo again to redo ---- */
 static struct { uint8_t have, nscene, ndood; uint16_t nnote; scene_t scene[NSCENE]; dood_t dood[MAXD]; note_t note[NNOTE]; } un;
@@ -122,18 +129,158 @@ void app_song_changed(void)
     look(0, 0);
     cx = cy = 0.0f;
 }
-void app_boot(void)
+/* ---- the shelf ---- */
+static void keep(void)
 {
-    song_new(S);
-    app_song_changed();
+    if (changes != kept)
+        shelf_keep();
+    kept = changes;
 }
-int app_load(const void *from, uint32_t n)
+void app_keep(void) { keep(); }
+static void deck_changed(void)                             /* another song is in the deck */
 {
-    int ok = song_load(S, from, n);
-    if (!ok)
-        song_new(S);
+    kept = changes;
     app_song_changed();
-    return ok;
+    tape_at = shelf_index(shelf_cur);
+}
+void app_start(uint32_t seed, int slot)
+{
+    boot_seed = seed;
+    shelf_boot(seed);
+    if (slot >= 0)
+        shelf_open(slot);
+    deck_changed();
+    tape_cam = (float)tape_at;
+}
+void app_boot(void) { app_start(boot_seed, -1); }
+int app_add(const void *bytes, uint32_t n)
+{
+    int at;
+    player_stop();
+    keep();
+    at = shelf_add(bytes, n, -1);
+    if (!at || !shelf_open(at - 1))
+        return 0;
+    deck_changed();
+    V.page = PG_MAP;
+    return 1;
+}
+int app_add_demo(void)
+{
+    uint8_t w0, w1, c;
+    uint16_t made;
+    player_stop();
+    keep();
+    if (!shelf_new())
+        return 0;
+    w0 = S->word[0], w1 = S->word[1], c = S->colour, made = S->made;     /* (the demo song has no title of its own) */
+    song_demo(S);
+    S->word[0] = w0, S->word[1] = w1, S->colour = c, S->made = made;
+    deck_changed();
+    changes++;
+    V.page = PG_MAP;
+    return 1;
+}
+static void songs_open(void)
+{
+    if (pl.rec)
+        player_rec(0);
+    nt.on = carry.on = 0;
+    V.page = PG_SONGS;
+    tape_at = shelf_index(shelf_cur);
+    tape_cam = (float)tape_at;
+}
+/* puts the highlighted tape in the deck, or a new song for the blank one; 0: no room */
+static int tape_in(void)
+{
+    const int slot = tape_at < shelf_count() ? shelf_slot(tape_at) : -1;
+    if (slot == shelf_cur)
+        return 1;
+    player_stop();
+    keep();
+    if (slot >= 0 ? !shelf_open(slot) : !shelf_new()) {
+        say(slot >= 0 ? "This tape will not play" : "The shelf is full", "");
+        return 0;
+    }
+    deck_changed();
+    V.page = PG_SONGS;
+    return 1;
+}
+/* a button on the shelf's page: 1 if that was all of it */
+static int songs_button(int b)
+{
+    const int n = shelf_count(), slot = tape_at < n ? shelf_slot(tape_at) : -1;
+    int at;
+    char t[24];
+    if (b != B_SEQ)
+        remove_ms = 0;
+    switch (b) {
+    case B_SEL:
+        sel_used = 1;
+        if (tape_in())
+            V.page = slot < 0 ? PG_CLIP : PG_MAP;
+        return 1;
+    case B_PLAY:
+        if (slot < 0)
+            return 1;
+        if (slot == shelf_cur && pl.on)
+            player_stop();
+        else if (tape_in())
+            player_song(0);
+        return 1;
+    case B_SAVE:
+        if (slot < 0)
+            return 1;
+        keep();
+        at = shelf_copy(slot);
+        if (at) {
+            tape_at = shelf_index(at - 1);
+            say("Copied", "");
+        } else
+            say("The shelf is full", "");
+        return 1;
+    case B_SEQ:
+        if (slot < 0)
+            return 1;
+        if (!remove_ms || now_ms > remove_ms) {
+            remove_ms = now_ms + 2500;
+            shelf_title(slot, t);
+            say("SEQ again removes ", t);
+            return 1;
+        }
+        remove_ms = 0;
+        if (slot == shelf_cur)
+            player_stop();
+        else
+            keep();
+        {
+            const int deck = slot == shelf_cur;
+            at = tape_at;
+            shelf_remove(slot);
+            if (deck) {
+                deck_changed();
+                V.page = PG_SONGS;
+            }
+        }
+        tape_at = at < shelf_count() ? at : shelf_count() - 1;
+        say("Removed. ARP brings it back", "");
+        return 1;
+    case B_ARP:
+        at = shelf_unremove();
+        if (at) {
+            tape_at = shelf_index(at - 1);
+            say("It is back", "");
+        } else
+            say("Nothing to bring back", "");
+        return 1;
+    case B_GLO:
+        V.page = PG_CLIP;
+        return 1;
+    case B_REC:
+        return 1;
+    default:
+        return 0;
+    }
 }
 
 static void go_scene(int sc)
@@ -360,7 +507,7 @@ static void remove_doodad(void)
 /* zoomed in, the scene loops; zoomed out on the map, the song plays on. Recording always loops */
 static void loop_or_song(void)
 {
-    if (pl.on)
+    if (pl.on && V.page != PG_SONGS)
         pl.loop = pl.rec || V.page != PG_MAP;
 }
 static void open_page(const char *title)
@@ -400,6 +547,8 @@ void app_button(int b, int down)
         return;
     }
     press_ms[b] = now_ms;
+    if (b != B_SEQ)
+        remove_ms = 0;
     if (b == B_SEL)
         sel_used = 0;
     if (ghost && b != B_SEL && b != B_SEQ) {
@@ -407,8 +556,12 @@ void app_button(int b, int down)
         if (b == B_SAVE)
             return;
     }
-    if (V.page == PG_PICK && (b == B_REC || b == B_EDIT || b == B_ARP))
+    if (V.page == PG_PICK && (b == B_REC || b == B_EDIT || b == B_ARP || b == B_GLO))
         pick_close();
+    if (V.page == PG_SONGS && songs_button(b)) {
+        loop_or_song();
+        return;
+    }
     switch (b) {
     case B_HOME:
     case B_EDIT: {
@@ -419,6 +572,10 @@ void app_button(int b, int down)
             break;
         }
         opened[b] = V.page != p && !(b == B_HOME && V.page == PG_PANEL);
+        if (p == PG_MAP && opened[b] && !told) {
+            told = 1;
+            say("GLO shows all your songs", "");
+        }
         V.page = opened[b] ? p : PG_CLIP;
         nt.on = 0;
         cx = (float)V.trk;
@@ -492,7 +649,19 @@ void app_button(int b, int down)
             else
                 nt.on = 0;
             say("Note removed", "");
-        } else if (V.page == PG_EDIT) {
+        } else if (V.page == PG_EDIT || V.page == PG_CLIP) {
+            int n;
+            song_clip(S, V.scene, V.trk, &n);
+            if (!n) {
+                say("This clip is empty", "");
+                break;
+            }
+            if (!remove_ms || now_ms > remove_ms) {
+                remove_ms = now_ms + 2500;
+                say("SEQ again clears the clip", "");
+                break;
+            }
+            remove_ms = 0;
             remember();
             song_clear(S, V.scene, V.trk);
             changes++;
@@ -513,6 +682,9 @@ void app_button(int b, int down)
     case B_SAVE:
         if (V.page != PG_PICK && V.page != PG_PANEL)
             carry_clip();
+        break;
+    case B_GLO:
+        songs_open();
         break;
     case B_ENV:
         open_page("envelope");
@@ -553,6 +725,8 @@ static void sideways(int n)
         }
         return;
     }
+    if (V.page == PG_SONGS)
+        return;
     if (V.page != PG_CLIP || ghost || carry.on) {
         const int g = ghost, t = lim(V.trk + n, 0, S->ndood - 1);
         if (n > 0 && V.trk == S->ndood - 1 && gap > 200 && !g && !carry.on)
@@ -595,6 +769,11 @@ static void updown(int n)
     const uint32_t gap = now_ms - down_ms;
     if (V.page == PG_PICK)
         return;
+    if (V.page == PG_SONGS) {
+        tape_at = lim(tape_at + n, 0, shelf_count());
+        remove_ms = 0;
+        return;
+    }
     if (V.page == PG_PANEL) {
         for (int st = n > 0 ? 1 : -1, p = pg_row + st; p >= 0 && p < NPAGE; p += st)
             if (sound_page(V.trk, p)) {
@@ -623,14 +802,52 @@ static void updown(int n)
         }
     }
 }
+/* a longer clip's new bars repeat the ones it had. Each turn of a run starts again from the clip as it was before the run, so
+ * turning back leaves nothing behind. Notes hidden past the end by a shorter length come back instead */
+static void length_turn(int n)
+{
+    const int sc = V.scene, tr = V.trk;
+    uint8_t *bars = &S->scene[sc].bars[tr];
+    const int to = lim(*bars + n, 1, MAXBARS);
+    int base, a, k, hidden = 0;
+    if (to == *bars)
+        return;
+    if (!grow.on || grow.scene != sc || grow.trk != tr || grow.changes != changes || grow.edits != pl.edits)
+        remember();
+    base = un.scene[sc].bars[tr];
+    song_clear(S, sc, tr);
+    for (a = 0; a < un.nnote; a++) {
+        const note_t *q = &un.note[a];
+        if (q->scene == sc && q->trk == tr) {
+            song_add(S, sc, tr, q->at, q->len, q->pitch, q->vel);
+            hidden |= q->at >= base * BAR;
+        }
+    }
+    *bars = (uint8_t)to;
+    song_clip(S, sc, tr, &k);
+    if (to > base && k && !hidden)
+        say(song_repeat(S, sc, tr, base, to) ? "The new bars repeat the clip" : "No room to repeat the notes", "");
+    changes++;
+    grow.on = 1;
+    grow.scene = (uint8_t)sc, grow.trk = (uint8_t)tr;
+    grow.changes = changes, grow.edits = pl.edits, grow.ms = now_ms;
+}
 void app_enc(int role, int n)
 {
     if (!n)
         return;
+    remove_ms = 0;
     if (role == EN_ALGO)
         sideways(n);
     else if (role == EN_SELECT)
         updown(n);
+    else if (V.page == PG_SONGS) {
+        if (role >= EN_K1 && role <= EN_K3 && tape_at < shelf_count()) {
+            const int slot = shelf_slot(tape_at);
+            shelf_turn(slot, role - EN_K1, n);
+            changes += slot == shelf_cur;
+        }
+    }
     else if (role == EN_PRESET) {
         int t = pl.trk;
         dood_t *d = &S->dood[t];
@@ -656,15 +873,17 @@ void app_enc(int role, int n)
             nt_turn(k, n);
             return;
         }
+        if (V.page == PG_CLIP && k == 0) {
+            length_turn(n);
+            return;
+        }
         changes++;
-        if (V.page == PG_CLIP)
+        if (V.page == PG_EDIT)
             sound_turn(V.trk, 0, k, n);
         else if (V.page == PG_PANEL)
             sound_turn(V.trk, pg_row, k, n);
-        else if (V.page == PG_EDIT) {
-            if (k == 0)
-                c->bars[V.trk] = (uint8_t)lim(c->bars[V.trk] + n, 1, MAXBARS);
-            else if (k == 1)
+        else if (V.page == PG_CLIP) {
+            if (k == 1)
                 S->quant = (uint8_t)lim(S->quant + n, 0, NQ - 1);
             else if (k == 2) {
                 S->dood[V.trk].level = (uint8_t)lim(S->dood[V.trk].level + n * 3, 0, 127);
@@ -737,11 +956,17 @@ static int place(int sc, int tr)
         return -1;
     return (pl.pos - 1) % (S->scene[sc].bars[tr] * BAR);
 }
+static int len_seen(int sc, int tr)
+{
+    return grow.on && grow.changes == changes && sc == grow.scene && tr == grow.trk && now_ms - grow.ms < 1500;
+}
 static int first_bar(int sc, int tr)                       /* four bars at most are in view: the ones being played */
 {
     int p = place(sc, tr);
     if (nt.on && sc == V.scene && tr == V.trk)             /* (or the ones round the highlighted note) */
         return nt.at / BAR / 4 * 4;
+    if (len_seen(sc, tr))                                  /* (or the last ones, as its length is turned) */
+        return (S->scene[sc].bars[tr] - 1) / 4 * 4;
     return p < 0 ? 0 : p / BAR / 4 * 4;
 }
 static void pitches(int sc, int tr, int *lo, int *rows)
@@ -935,8 +1160,6 @@ static void draw_map(void)
         t[n] = 0;
         centre(60 + tr * pitch + w / 2, 18, t, TI(tr).rgb);
     }
-    if (S->ndood > 4)
-        centre(110, 2, TI(V.trk).title, TI(V.trk).rgb);
     for (int i = 0; i < 5 && top + i < S->nscene; i++) {
         int sc = top + i, y = 32 + i * 32;
         song_scene_title(S, sc, t);
@@ -998,7 +1221,7 @@ static void draw_strip(void)
         }
         number(t, m->vel);
         cell(3, "loudness", t, m->vel, 127, c);
-    } else if (V.page == PG_CLIP) {
+    } else if (V.page == PG_EDIT) {
         for (int k = 0; k < 4; k++) {
             int hi, v = sound_knob(V.trk, 0, k, &hi);
             sound_knob_text(V.trk, 0, k, t);
@@ -1006,7 +1229,7 @@ static void draw_strip(void)
             t[9] = 0;
             cell(k, u, t, v, hi, (int32_t)(knob_ms[k] - now_ms) > 0 ? WHITE : c);
         }
-    } else if (V.page == PG_EDIT) {
+    } else if (V.page == PG_CLIP) {
         static const char *const QT[NQ] = {"1/16", "1/8", "1/8 trip", "off"};
         number(u, q->bars[V.trk]);
         join(t, u, q->bars[V.trk] == 1 ? " bar" : " bars");
@@ -1014,6 +1237,7 @@ static void draw_strip(void)
         cell(1, "timing", QT[S->quant], 0, 0, c);
         number(t, S->dood[V.trk].level);
         cell(2, "level", t, S->dood[V.trk].level, 127, c);
+        cell(3, "EDIT", "sound", 0, 0, c);
     } else {
         cell(0, "title", q->title ? TITLE[q->title] : "number", 0, 0, c);
         number(u, q->repeats);
@@ -1025,23 +1249,33 @@ static void draw_strip(void)
         cell(3, "move", t, 0, 0, c);
     }
 }
+static void playing(int x, int y)
+{
+    if (pl.on && pl.rec)
+        rect(x, y, 8, 8, RED);
+    else if (pl.on)
+        for (int i = 0; i < 9; i++)
+            rect(x + i, y + i / 2, 1, 9 - i / 2 * 2, WHITE);
+}
 static void draw_head(void)
 {
     char t[40], u[16];
     int x = 4;
-    if (pl.on) {
-        if (pl.rec) {
-            rect(5, 4, 8, 8, RED);
-        } else
-            for (int i = 0; i < 9; i++)
-                rect(5 + i, 4 + i / 2, 1, 9 - i / 2 * 2, WHITE);
-        x = 18;
-    }
+    playing(5, 4);
+    x = pl.on ? 18 : 4;
     if (V.page == PG_MAP)
-        text(x, 0, "Song", WHITE, 1);
+    {
+        char s[24];
+        shelf_tape(shelf_cur), shelf_title(shelf_cur, s);
+        text(x, 0, s, WHITE, 1);
+    }
     else
         text(x, 0, TI(V.trk).title, TI(V.trk).rgb, 1);
     song_scene_title(S, V.scene, t);
+    if (V.page == PG_MAP) {
+        text(236 - len(TI(V.trk).title) * 6, 2, TI(V.trk).title, TI(V.trk).rgb, 0);
+        return;
+    }
     if (ghost)
         join(t, "", "");
     else if (V.page != PG_MAP) {
@@ -1050,7 +1284,7 @@ static void draw_head(void)
         song_clip(S, V.scene, V.trk, &n);
         join(p, "  ", "");
         p += 2;
-        if (b > 4 && (nt.on || place(V.scene, V.trk) >= 0)) {         /* which four bars are in view */
+        if (b > 4 && (nt.on || place(V.scene, V.trk) >= 0 || len_seen(V.scene, V.trk))) {         /* which four bars are in view */
             int f = first_bar(V.scene, V.trk);
             number(u, f + 1);
             join(p, u, "-");
@@ -1111,6 +1345,8 @@ static void draw_panel(void)
 #define PLATE 152
 #define NTHUMB 4
 static uint16_t thumb[NTHUMB][PLATE * PLATE];
+static uint8_t wood;                                       /* 1: thumb holds the shelf's wood instead */
+_Static_assert(sizeof thumb >= 173 * SCR * 2, "the wood fits");
 static int8_t thumb_of[NTHUMB];                            /* the type in each, and 1 more */
 static void shrink(uint16_t *to)                           /* app_fb to PLATE square: each pixel the mean of what it covers */
 {
@@ -1172,6 +1408,7 @@ static void draw_pick(void)
         }
         face(&q);
         shrink(thumb[i % NTHUMB]);
+        wood = 0;
         thumb_of[i % NTHUMB] = (int8_t)(ty[i] + 1);
     }
     for (int y = 0; y < SCR; y += 4)                       /* the doodad's colour, darker to the bottom */
@@ -1195,6 +1432,91 @@ static void draw_pick(void)
     centre(120, 212, "Play the keys to try it", GREY);
     centre(120, 225, "SEL add   HOME cancel", WHITE);
 }
+/* the shelf: the highlighted tape shows its face, the others their top edge with the title */
+static void draw_songs(void)
+{
+    static float turn;
+    const int n = shelf_count();
+    const float d = (float)tape_at - tape_cam;
+    char t[24], u[8];
+    float y;
+    tape_cam = d * d < 0.0001f ? (float)tape_at : tape_cam + d * 0.25f;
+    if (pl.on)
+        turn += (float)S->tempo * 0.000006f;
+    turn -= turn >= 1.0f ? 1.0f : 0.0f;
+    if (!wood) {                                           /* kept where the chooser keeps its faceplates: only one is in view */
+        shelf_back();
+        memcpy(thumb, app_fb + 17 * SCR, 173 * SCR * 2);
+        memset(thumb_of, 0, sizeof thumb_of);
+        wood = 1;
+    } else
+        memcpy(app_fb + 17 * SCR, thumb, 173 * SCR * 2);
+#define SPINE 23.0f
+#define FACE 106.0f
+    y = 105.0f - FACE * 0.5f - tape_cam * SPINE;           /* all the ones above are shut, but for the one it is on its way from */
+    for (int i = 0; i <= n; i++) {
+        const float off = (float)i - tape_cam, far = off < 0.0f ? -off : off;
+        const float h = far < 1.0f ? FACE + (SPINE - FACE) * far : SPINE;
+        if (y + h > 17.0f && y < 190.0f) {
+            static cassette_t c;
+            memset(&c, 0, sizeof c);
+            c.blank = i == n;
+            c.hot = i == tape_at;
+            if (!c.blank) {
+                const int slot = shelf_slot(i);
+                const tape_t *p = shelf_tape(slot);
+                char *q = c.about;
+                shelf_title(slot, c.title);
+                c.colour = p->colour;
+                c.deck = slot == shelf_cur;
+                c.on = c.deck && pl.on;
+                c.turn = c.deck ? turn : 0.1f * (float)(i % 5);
+                c.ndood = p->ndood;
+                for (int k = 0; k < p->ndood; k++)
+                    c.dood[k] = DOODAD[p->type[k]].rgb;
+                c.full = (float)(p->secs > 360 ? 360 : p->secs) * (1.0f / 360.0f);
+                if (p->secs) {
+                    number(q, p->secs / 60), q += len(q), *q++ = ':', *q++ = (char)('0' + p->secs % 60 / 10), *q++ = (char)('0' + p->secs % 10);
+                    *q = 0, join(q, "  ", ""), q += 2;
+                } else
+                    join(q, "empty  ", ""), q += 7;
+                number(q, p->tempo / 10), q += len(q), join(q, " bpm  ", ""), q += len(q);
+                number(q, p->nscene), join(q, q, p->nscene == 1 ? " scene" : " scenes");
+            }
+            clip(0, 17, SCR, 190);
+            cassette(&c, (int)(y + 1000.5f) - 1000, (int)(y + h + 1000.5f) - 1000);
+        }
+        y += h;
+    }
+    clip(0, 0, SCR, SCR);
+    rect(0, 0, SCR, 17, BACK);
+    playing(5, 4);
+    text(pl.on ? 18 : 4, 0, "Songs", WHITE, 1);
+    if (tape_at < n)
+        number(u, tape_at + 1), join(t, u, " of "), number(u, n), join(t, t, u);
+    else
+        join(t, "New", "");
+    text(236 - len(t) * 6, 2, t, GREY, 0);
+    rect(0, 190, SCR, 50, BACK);
+    if ((int32_t)(msg_until - now_ms) > 0)
+        centre(120, 193, msg, WHITE);
+    else
+        centre(120, 193, tape_at == n ? "SEL starts a new song" : "SEL open  SAVE copy  SEQ remove", GREY);
+    rect(0, 205, SCR, 35, C(0x1C, 0x1C, 0x1C));
+    if (tape_at < n) {
+        shelf_title(shelf_slot(tape_at), t);
+        char *b = t;
+        while (*b && *b != ' ')
+            b++;
+        *b++ = 0;
+        for (char *e = b; *e; e++)
+            if (*e == ' ')
+                *e = 0;
+        cell(0, "word", t, 0, 0, WHITE), cell(1, "word", b, 0, 0, WHITE), cell(2, "colour", "", 0, 0, WHITE);
+        rect(135, 222, 30, 8, tape_colour(shelf_tape(shelf_slot(tape_at))->colour));
+        cell(3, "PLAY", "listen", 0, 0, WHITE);
+    }
+}
 void app_frame(uint32_t ms)
 {
     now_ms += ms;
@@ -1215,9 +1537,14 @@ void app_frame(uint32_t ms)
         pl.full = 0;
         say("The song is full", "");
     }
+    if (changes != seen_changes) {                         /* a second after the last change, the song goes to its place */
+        seen_changes = changes;
+        quiet_ms = 0;
+    } else if (changes != kept && (quiet_ms += ms) > 1000)
+        keep();
     clip(0, 0, SCR, SCR);
-    if (V.page == PG_PANEL || V.page == PG_PICK) {
-        V.page == PG_PANEL ? draw_panel() : draw_pick();
+    if (V.page == PG_PANEL || V.page == PG_PICK || V.page == PG_SONGS) {
+        V.page == PG_PANEL ? draw_panel() : V.page == PG_PICK ? draw_pick() : draw_songs();
         return;
     }
     rect(0, 0, SCR, SCR, BACK);

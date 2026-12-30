@@ -11,7 +11,7 @@ mkdir -p build/host build/web dist
 python3 tools/gen_font.py build/font.h
 INC="-DPLAT_HOST -Icore -Ibuild -Ivendor/loom/app/dsp -Ivendor/loom/app -Ivendor/loom/include -Ivendor/loom/gen"
 DSP="synth drumline digisophie sample fx efx bass303 d909"
-OURS="song player sound gfx face app"
+OURS="song shelf player sound gfx face app"
 compile() {   # compile OUTDIR FLAGS...
     local out=$1 pids=() p; shift
     for f in $DSP; do "$@" ${VENDOR:-} -std=c99 $INC -c "vendor/loom/app/dsp/$f.c" -o "$out/$f.o" & pids+=($!); done
