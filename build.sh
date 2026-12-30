@@ -49,6 +49,7 @@ fm1|fm1sim)
     for d in core vendor tools; do rm -rf "${T:?}/$d"; cp -R "$d" "$T/$d"; done
     mkdir -p "$T/fm1"; cp -R fm1/. "$T/fm1/"
     export JIELI_TOOLCHAIN="$PWD/.toolchain/jieli/toolchain"
+    [ ! -d .toolchain/ac79-sdk ] || export AC79_SDK="$PWD/.toolchain/ac79-sdk"      # with it, a file to install is made too
     if [ "$1" = fm1sim ]; then
         python3 tools/fm1_build.py "$T/base" "$T/fm1" --no-ble --host
         pids=(); for t in fm1/tests/*.txt; do n=$(basename "$t" .txt); mkdir -p "build/fm1/runs/$n"; "$T/fm1/build/host/"doodads*_host "$t" "build/fm1/runs/$n" > "build/fm1/runs/$n.log" 2>&1 & pids+=($!); done

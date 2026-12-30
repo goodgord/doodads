@@ -105,8 +105,8 @@ Both need clang and Python 3. The browser build also needs a WebAssembly linker,
 - `fm1-base`, with its `bsp` folder filled in
 - JieLi's Linux compiler, unpacked in `jieli/toolchain`, and Docker to run it on a Mac
 
-`./build.sh fm1` compiles it and checks its size and stack use. It stops before making a file to install, because that
-needs three files from JieLi's SDK. `./build.sh fm1sim` runs the tests in `fm1/tests/` in fm1-base's simulator.
+`./build.sh fm1` compiles it and checks its size and stack use. To make a file to install as well, it needs
+`uboot.boot`, `cfg_tool.bin` and `cfg/eq_cfg_hw.bin` from JieLi's AC79 SDK in `.toolchain/ac79-sdk/cpu/wl82/tools/`. `./build.sh fm1sim` runs the tests in `fm1/tests/` in fm1-base's simulator.
 
 The program takes 411 KB of the 582 KB available. It uses 377 KB of memory and leaves 98 KB free.
 
