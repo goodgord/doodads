@@ -2,6 +2,7 @@
 /* The mix follows LOOM-8's app/engine.c (render_sub, engine_render; Charles Vestal, MPL-2.0): kits, voices, the two
  * sends (FX 1's return feeds nothing here), then the master. kit_load follows its app/ui.c kit_factory. */
 #include "sound.h"
+#include "write.h"
 #include "synth.h"
 #include "drumline.h"
 #include "fx.h"
@@ -442,7 +443,7 @@ void sound_render(float *ol, float *or, uint32_t n)
     if (songpos >= (float)EFX_SONG)
         songpos -= (float)EFX_SONG;
     efx_song = songpos;
-    synth_conductor(0, 0xFFF, 0);
+    synth_conductor(S->key ? (S->key - 1) / 2 : 0, write_scale(S->key), 0);
     synth_prepare(SY, n);
     for (int t = 0; t < MAXD; t++) {
         const int u = unit[t];

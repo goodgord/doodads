@@ -6,7 +6,7 @@ class Doodads extends AudioWorkletProcessor {
     super();
     const e = this.e = new WebAssembly.Instance(new WebAssembly.Module(o.processorOptions.wasm), {}).exports;
     const { songs, deck, old, seed } = o.processorOptions;
-    for (const [i, b] of songs) if (i < e.places() && b.length === e.song_bytes()) { this.mem(e.store_at(i), b.length).set(b); e.store_put(i); }
+    for (const [i, b] of songs) if (i < e.places() && b.length <= e.song_bytes()) { this.mem(e.inbox_at(), b.length).set(b); e.store_put(i, b.length); }
     e.boot(seed, deck); e.warm();
     if (old) this.add(old);
     this.t = 0; this.master = 0.8; this.gain = 0.8; this.deck = -1;
@@ -29,10 +29,13 @@ class Doodads extends AudioWorkletProcessor {
     return this.e.add(b.length);
   }
   open(b) {                     // a file holds one song or several, one after another
-    const size = this.e.song_bytes();
     let n = 0, all = 0;
-    if (b.length > size && b.length % size === 0) for (let i = 0; i < b.length; i += size) { all++; n += this.add(b.subarray(i, i + size)); }
-    else { all = 1; n = this.add(b); }
+    for (let i = 0, size; i < b.length || !all; i += size) {     // (older songs are shorter: each says which it is in its first four bytes)
+      all++;
+      size = i + 4 <= b.length ? this.e.size_of(b[i] | b[i + 1] << 8 | b[i + 2] << 16 | b[i + 3] << 24) : 0;
+      if (!size || i + size > b.length) break;
+      n += this.add(b.subarray(i, i + size));
+    }
     this.port.postMessage({ opened: n, of: all });
   }
   save(all) {

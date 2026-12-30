@@ -10,7 +10,7 @@ int store_read(int slot, song_t *to);
 void store_write(int slot, const song_t *s);
 void store_remove(int slot);
 
-typedef struct { uint8_t used, word[2], colour, nscene, ndood, type[MAXD]; uint16_t made, secs, tempo; } tape_t;
+typedef struct { uint8_t used, word[2], colour, ends, nscene, ndood, type[MAXD]; uint16_t made, secs, tempo; } tape_t;
 extern int shelf_cur;                                      /* the place of the song in the deck */
 void shelf_boot(uint32_t seed);                            /* reads what is there, and puts a new song in the deck */
 int shelf_count(void);                                     /* tapes, the one in the deck among them */
@@ -26,5 +26,5 @@ int shelf_copy(int slot);                                  /* the copy's place +
 int shelf_add(const void *bytes, uint32_t n, int slot);    /* a song from outside, at slot, or the first free place (-1): place + 1 */
 int shelf_remove(int slot);                                /* if it was in the deck, another one is now */
 int shelf_unremove(void);                                  /* the last one removed comes back: place + 1 */
-void shelf_turn(int slot, int k, int n);                   /* k 0, 1 its two words, 2 its colour */
+void shelf_turn(int slot, int k, int n);                   /* k 0, 1 its two words, 2 its colour, 3 whether it goes round or stops */
 #endif

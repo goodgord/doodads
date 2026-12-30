@@ -32,6 +32,7 @@ static void look_at(int slot, const song_t *s)             /* what its tape says
         t->word[k] = s->word[k] % NWORD;
     t->colour = s->colour % NCOLOUR;
     t->made = s->made;
+    t->ends = s->ends;
     t->tempo = s->tempo;
     t->nscene = s->nscene;
     t->ndood = s->ndood;
@@ -235,7 +236,10 @@ void shelf_turn(int slot, int k, int n)
     const int m = k < 2 ? NWORD : NCOLOUR;
     if (s == &other && !store_read(slot, s))
         return;
-    *v = (uint8_t)(((*v % m + n) % m + m) % m);            /* round and round */
+    if (k == 3)
+        s->ends = n > 0;
+    else
+        *v = (uint8_t)(((*v % m + n) % m + m) % m);            /* round and round */
     look_at(slot, s);
     if (s == &other)
         store_write(slot, s);

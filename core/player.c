@@ -147,7 +147,7 @@ static void play_note(const note_t *n)
     }
     sound_note(n->trk, n->pitch, n->vel, n->len);
 }
-/* to the next scene, or round again; 0: the song is over */
+/* to the next scene, round again, or back to the first; 0: the song is over */
 static int scene_end(void)
 {
     int to = pl.scene;
@@ -157,8 +157,11 @@ static int scene_end(void)
         to = pl.scene + 1;
     pl.next = -1;
     pl.pos = 0;
-    if (to >= S->nscene)
-        return 0;
+    if (to >= S->nscene) {
+        if (S->ends)
+            return 0;
+        to = pl.rep = 0;                                   /* (rep: a song of one scene goes round too) */
+    }
     if (to != pl.scene) {
         pl.scene = (uint8_t)to;
         pl.rep = 0;

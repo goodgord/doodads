@@ -10,6 +10,9 @@ static void scene_init(const song_t *s, scene_t *c)
         c->bars[t] = t < s->ndood && is_kit(s, t) ? 1 : 4;
     c->repeats = 1;
     c->title = 0;
+    c->prog = c->spare = 0;
+    for (int t = 0; t < MAXD; t++)
+        c->part[t] = (part_t){0, 5, 4, 0, 0};
 }
 void dood_init(dood_t *d, int type)
 {
@@ -22,7 +25,7 @@ void dood_init(dood_t *d, int type)
 void song_new(song_t *s)
 {
     memset(s, 0, sizeof *s);
-    s->magic = SONG_MAGIC2;
+    s->magic = SONG_MAGIC3;
     s->tempo = 1100;
     s->nscene = 1;
     s->ndood = 4;
@@ -41,9 +44,42 @@ typedef struct {
     uint16_t nnote, spare;
     note_t note[NNOTE];
 } song1_t;
+/* the second: no key, chords or written parts */
+typedef struct {
+    uint32_t magic;
+    uint16_t tempo;
+    uint8_t nscene, quant, ndood, word[2], colour;
+    dood_t dood[MAXD];
+    struct { uint8_t bars[MAXD], repeats, title; } scene[NSCENE];
+    uint16_t nnote, made;
+    note_t note[NNOTE];
+} song2_t;
+uint32_t song_size(uint32_t magic)
+{
+    return magic == SONG_MAGIC ? sizeof(song1_t) : magic == SONG_MAGIC2 ? sizeof(song2_t) : magic == SONG_MAGIC3 ? sizeof(song_t) : 0;
+}
+static int load2(song_t *s, const song2_t *o)
+{
+    if (o->nscene > NSCENE || o->nnote > NNOTE || o->ndood > MAXD)
+        return 0;
+    song_new(s);
+    s->tempo = o->tempo, s->nscene = o->nscene, s->quant = o->quant, s->ndood = o->ndood;
+    memcpy(s->word, o->word, sizeof s->word);
+    s->colour = o->colour, s->nnote = o->nnote, s->made = o->made;
+    memcpy(s->dood, o->dood, sizeof s->dood);
+    memcpy(s->note, o->note, sizeof s->note);
+    for (int i = 0; i < NSCENE; i++) {
+        memcpy(s->scene[i].bars, o->scene[i].bars, MAXD);
+        s->scene[i].repeats = o->scene[i].repeats;
+        s->scene[i].title = o->scene[i].title;
+    }
+    return song_valid(s);
+}
 int song_load(song_t *s, const void *from, uint32_t n)
 {
     const song1_t *o = from;
+    if (n == sizeof(song2_t) && o->magic == SONG_MAGIC2)
+        return load2(s, from);
     if (n == sizeof *s) {
         memcpy(s, from, n);
         return song_valid(s);
@@ -74,14 +110,14 @@ static uint32_t key(const note_t *n)
 }
 int song_valid(const song_t *s)
 {
-    if (s->magic != SONG_MAGIC2 || s->ndood < 1 || s->ndood > MAXD || s->nscene < 1 || s->nscene > NSCENE || s->nnote > NNOTE || s->tempo < 400 ||
+    if (s->magic != SONG_MAGIC3 || s->key > 24 || s->ndood < 1 || s->ndood > MAXD || s->nscene < 1 || s->nscene > NSCENE || s->nnote > NNOTE || s->tempo < 400 ||
         s->tempo > 2400 || s->quant >= NQ)
         return 0;
     for (int t = 0; t < s->ndood; t++)                     /* (the knobs are held to their ranges as they are loaded) */
         if (s->dood[t].level > 127 || s->dood[t].type >= NTYPE)
             return 0;
     for (int i = 0; i < NSCENE; i++) {
-        if (s->scene[i].repeats < 1 || s->scene[i].repeats > 16 || s->scene[i].title >= NTITLE)
+        if (s->scene[i].repeats < 1 || s->scene[i].repeats > 16 || s->scene[i].title >= NTITLE || s->scene[i].prog > 12)
             return 0;
         for (int t = 0; t < s->ndood; t++)
             if (s->scene[i].bars[t] < 1 || s->scene[i].bars[t] > MAXBARS)
@@ -171,6 +207,9 @@ int song_copy_clip(song_t *s, int sc, int tr, int to_sc, int to_tr)
         song_add(s, to_sc, to_tr, q.at, q.len, q.pitch, q.vel);
     }
     s->scene[to_sc].bars[to_tr] = s->scene[sc].bars[tr];
+    s->scene[to_sc].part[to_tr] = s->scene[sc].part[tr];
+    if (s->dood[tr].type != s->dood[to_tr].type)           /* (its styles are not the other's) */
+        s->scene[to_sc].part[to_tr].style = s->scene[to_sc].part[to_tr].seed = 0;
     return 1;
 }
 int song_repeat(song_t *s, int sc, int tr, int from, int to)
@@ -237,14 +276,20 @@ int song_add_scene(song_t *s)
         return -1;
     scene_init(s, &s->scene[s->nscene]);
     memcpy(s->scene[s->nscene].bars, s->scene[s->nscene - 1].bars, MAXD);
+    for (int t = 0; t < MAXD; t++) {                       /* the writer's knobs stay where they were */
+        s->scene[s->nscene].part[t] = s->scene[s->nscene - 1].part[t];
+        s->scene[s->nscene].part[t].seed = 0;
+    }
     return s->nscene++;
 }
 int song_add_dood(song_t *s)
 {
     if (s->ndood >= MAXD)
         return 0;
-    for (int i = 0; i < NSCENE; i++)
+    for (int i = 0; i < NSCENE; i++) {
         s->scene[i].bars[s->ndood] = is_kit(s, s->ndood) ? 1 : 4;
+        s->scene[i].part[s->ndood] = (part_t){0, 5, 4, 0, 0};
+    }
     s->ndood++;
     return 1;
 }
@@ -260,8 +305,10 @@ int song_remove_dood(song_t *s, int tr)
             s->note[n++] = q;
         }
     s->nnote = (uint16_t)n;
-    for (int i = 0; i < NSCENE; i++)
+    for (int i = 0; i < NSCENE; i++) {
         memmove(&s->scene[i].bars[tr], &s->scene[i].bars[tr + 1], (size_t)(MAXD - 1 - tr));
+        memmove(&s->scene[i].part[tr], &s->scene[i].part[tr + 1], (size_t)(MAXD - 1 - tr) * sizeof(part_t));
+    }
     memmove(&s->dood[tr], &s->dood[tr + 1], (size_t)(MAXD - 1 - tr) * sizeof(dood_t));
     dood_init(&s->dood[--s->ndood], D_THUMPER);
     return 1;

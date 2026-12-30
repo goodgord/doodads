@@ -16,10 +16,16 @@
 #define BAR (PPQ * 4)                   /* ticks in a bar (4/4) */
 #define MAXBARS 16
 #define SONG_MAGIC 0x31444F44u          /* "DOD1", the first layout: four doodads (song_load reads it) */
-#define SONG_MAGIC2 0x32444F44u         /* "DOD2": a new one when the layout below changes */
+#define SONG_MAGIC2 0x32444F44u         /* "DOD2": before the part writer */
+#define SONG_MAGIC3 0x33444F44u         /* "DOD3": a new one when the layout below changes. song_load reads them all */
 
 typedef struct { uint16_t at, len; uint8_t pitch, vel, scene, trk; } note_t;   /* a drum's pitch is its sound, 0..10 */
-typedef struct { uint8_t bars[MAXD], repeats, title; } scene_t;
+typedef struct { uint8_t style, busy, varied, seed; uint16_t sum; } part_t;    /* how a clip was written (write.c): style 0 not chosen, seed 0 never */
+typedef struct {
+    uint8_t bars[MAXD], repeats, title;
+    uint8_t prog, spare;                /* prog: the scene's chords, 0 as played */
+    part_t part[MAXD];
+} scene_t;
 /* which instrument a doodad is. Saved by number: a new one goes last */
 enum { D_THUMPER, D_SQUELCHER, D_TINKLER, D_STACKER, D_SWEEPER, D_SWIRLER, D_TWANGER, D_CLANGER, D_CROONER, D_FISTFUL, NTYPE };
 typedef struct {                        /* a knob at 255: as the preset has it */
@@ -34,6 +40,7 @@ typedef struct {
     uint16_t tempo;                     /* beats a minute times 10 */
     uint8_t nscene, quant;
     uint8_t ndood, word[2], colour;      /* its title is two words from shelf.c's lists */
+    uint8_t key, ends, spare[2];        /* key: write.h, 0 not chosen. ends: 0 the song goes round until PLAY, 1 it stops */
     dood_t dood[MAXD];
     scene_t scene[NSCENE];
     uint16_t nnote, made;               /* made: songs in the order they were begun, 0 not yet numbered */
@@ -43,7 +50,8 @@ typedef struct {
 static inline int dood_pan(const dood_t *d) { return ((d->mix & 127) ^ 64) - 64; }
 
 void song_new(song_t *s);
-int song_load(song_t *s, const void *from, uint32_t n);           /* saved bytes, this layout or the first; 0: not a song */
+int song_load(song_t *s, const void *from, uint32_t n);           /* saved bytes, this layout or an older one; 0: not a song */
+uint32_t song_size(uint32_t magic);                               /* how many bytes a song that starts with it has, 0 not a song */
 static inline int is_kit(const song_t *s, int tr) { return s->dood[tr].type == D_THUMPER; }
 void dood_init(dood_t *d, int type);
 int song_add_dood(song_t *s);                                     /* dood[ndood], set up already, joins; 0: no room */

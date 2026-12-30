@@ -11,7 +11,7 @@ mkdir -p build/host build/web dist
 python3 tools/gen_font.py build/font.h
 INC="-DPLAT_HOST -Icore -Ibuild -Ivendor/loom/app/dsp -Ivendor/loom/app -Ivendor/loom/include -Ivendor/loom/gen"
 DSP="synth drumline digisophie sample fx efx bass303 d909"
-OURS="song shelf player sound gfx face app"
+OURS="song write shelf player sound gfx face app"
 compile() {   # compile OUTDIR FLAGS...
     local out=$1 pids=() p; shift
     for f in $DSP; do "$@" ${VENDOR:-} -std=c99 $INC -c "vendor/loom/app/dsp/$f.c" -o "$out/$f.o" & pids+=($!); done
@@ -24,9 +24,9 @@ test)
     VENDOR="-fno-sanitize=shift"
     compile build/host cc -O2 -g -ffp-contract=off -fsanitize=undefined,address -fno-sanitize-recover=undefined
     cc -O2 -g -fsanitize=undefined,address -Wall -Wextra $INC tests/test.c build/host/*.o -o build/test -lm
-    pids=(); for t in logic mixer heard1 heard2 heard3 sound demo; do build/test $t > "build/$t.log" 2>&1 & pids+=($!); done
+    pids=(); for t in logic write mixer heard1 heard2 heard3 sound demo; do build/test $t > "build/$t.log" 2>&1 & pids+=($!); done
     ok=0; for p in "${pids[@]}"; do wait "$p" || ok=1; done
-    for t in logic mixer heard1 heard2 heard3 sound demo; do echo "== $t"; tail -40 "build/$t.log"; done
+    for t in logic write mixer heard1 heard2 heard3 sound demo; do echo "== $t"; tail -40 "build/$t.log"; done
     exit $ok ;;
 web)
     LD=${WASM_LD:-}

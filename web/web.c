@@ -53,7 +53,6 @@ void store_remove(int i) { there[i] = 0, fresh[i] = 1; }
 EXPORT(places) int w_places(void) { return NSONG; }
 EXPORT(store_at) song_t *w_store(int i) { return &store[i]; }
 EXPORT(store_has) int w_has(int i) { return there[i]; }
-EXPORT(store_put) void w_put(int i) { there[i] = 1; }      /* the page put its copy at store_at(i) */
 EXPORT(store_fresh) int w_fresh(void)                      /* a place that changed since it was last asked, or -1 */
 {
     for (int i = 0; i < NSONG; i++)
@@ -80,5 +79,7 @@ EXPORT(screen_at) uint16_t *w_screen(void) { return app_fb; }
 EXPORT(song_bytes) int w_bytes(void) { return (int)sizeof app_song; }
 static _Alignas(4) uint8_t inbox[sizeof(song_t)];          /* saved bytes go here first: they may be an older layout */
 EXPORT(inbox_at) uint8_t *w_inbox(void) { return inbox; }
+EXPORT(store_put) void w_put(int i, int n) { there[i] = (uint8_t)song_load(&store[i], inbox, (uint32_t)n); }   /* the page put its copy in the inbox */
+EXPORT(size_of) int w_size(uint32_t magic) { return (int)song_size(magic); }
 EXPORT(add) int w_add(int n) { return app_add(inbox, (uint32_t)n); }
 EXPORT(demo) int w_demo(void) { return app_add_demo(); }

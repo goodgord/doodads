@@ -4,6 +4,7 @@
 #include "player.h"
 #include "shelf.h"
 #include "sound.h"
+#include "write.h"
 #include <math.h>
 #include <stddef.h>
 #include <stdio.h>
@@ -173,8 +174,9 @@ static void t_scenes(void)
     CHECK(app_view.page == PG_MAP, "a tap on HOME leaves the map open");
     step(EN_SELECT, -3), tap(B_SEL);
     CHECK(app_song.nscene == 5 && app_view.scene == 4, "SEL on the map copies to the end");
-    tap(B_SEQ);
-    CHECK(app_song.nscene == 4, "SEQ on the map removes a scene");
+    CHECK(!count_clip(4, app_view.trk), "(an empty clip)");
+    tap(B_SEQ), tap(B_SEQ);
+    CHECK(app_song.nscene == 4, "SEQ twice on an empty clip on the map removes the scene");
     tap(B_HOME);
     app_button(B_HOME, 1), idle(500), app_button(B_HOME, 0);
     CHECK(app_view.page == PG_CLIP, "HOME held closes when let go");
@@ -249,7 +251,9 @@ static void t_copy(void)
     step(EN_SELECT, 1), tap(B_SAVE), step(EN_SELECT, -1), tap(B_SAVE);
     CHECK(count_clip(0, 2) == 3, "an empty clip is not picked up");
     tap(B_SEQ), step(EN_SELECT, 1), tap(B_SEQ);
-    CHECK(app_song.nscene == 2, "SEQ cancels the copy; the next one removes the scene");
+    CHECK(app_song.nscene == 3, "SEQ cancels the copy; the next one asks");
+    tap(B_SEQ);
+    CHECK(app_song.nscene == 2, "and the one after removes the scene");
     tap(B_HOME), step(EN_SELECT, -1), go(3), tap(B_SAVE), step(EN_SELECT, 4), tap(B_SAVE);
     CHECK(app_view.page == PG_CLIP && app_song.nscene == 2 && count_clip(1, 3) == 3, "it works zoomed in, and makes no scene");
 }
@@ -339,6 +343,120 @@ static void t_old(void)
           app_song.dood[2].preset == 2 && app_song.note[1].pitch == 60, "with everything in its place");
     CHECK(!app_add(&o, 500) && app_song.tempo == 1230, "anything else is refused, and the song stays");
 }
+static int same(const song_t *a, const song_t *b)          /* (what lies past the last note does not count) */
+{
+    return !memcmp(a, b, offsetof(song_t, note)) && !memcmp(a->note, b->note, a->nnote * sizeof(note_t));
+}
+/* ---- the part writer ---- */
+static int in_key(const song_t *s, int sc, int tr)         /* every note in the key and inside the clip */
+{
+    int n, a = song_clip(s, sc, tr, &n), ok = 1;
+    const int kit = is_kit(s, tr), end = s->scene[sc].bars[tr] * BAR;
+    for (int i = a; i < a + n; i++)
+        ok &= s->note[i].at + s->note[i].len <= end && (kit ? s->note[i].pitch < NDRUM_ : write_scale(s->key) >> (s->note[i].pitch % 12) & 1);
+    return ok;
+}
+static void t_write(void)
+{
+    static song_t s, was;
+    int parts = 0, wrong = 0, empty = 0, over = 0, busier = 0, pairs = 0;
+    for (int ty = 0; ty < NTYPE; ty++)
+        for (int st = 0; st < write_styles(ty); st++)
+            for (int go = 0; go < 60; go++) {
+                part_t *p = &s.scene[0].part[1];
+                int n, few = 0, low = 128, high = 0;
+                song_new(&s), dood_init(&s.dood[1], ty);
+                s.key = (uint8_t)(go % NKEYS + 1), s.scene[0].prog = (uint8_t)(go % NPROG + 1), s.scene[0].bars[1] = (uint8_t)(go % 5 ? 4 : go % 16 + 1);
+                for (int busy = 1; busy <= 8; busy += 7) {
+                    *p = (part_t){(uint8_t)(st + 1), (uint8_t)busy, (uint8_t)(go % 9), (uint8_t)(go * 4 + 1), 0};
+                    const int ok = write_part(&s, 0, 1), a = song_clip(&s, 0, 1, &n);
+                    parts++, wrong += !ok || !song_valid(&s) || !in_key(&s, 0, 1) || !write_own(&s, 0, 1), empty += !n;
+                    if (busy == 1) few = n;
+                    for (int i = a; i < a + n; i++) {
+                        low = s.note[i].pitch < low ? s.note[i].pitch : low, high = s.note[i].pitch > high ? s.note[i].pitch : high;
+                        over += ty == D_SQUELCHER && i > a && s.note[i].at == s.note[i - 1].at;
+                    }
+                }
+                over += ty == D_SQUELCHER ? low < 45 || high > 86 : ty && (low < 28 || high > 96);
+                pairs++, busier += n >= few;
+            }
+    CHECK(!wrong && !empty, "%d parts: %d not valid or out of key, %d empty", parts, wrong, empty);
+    CHECK(!over, "Squelcher gets one note at a time, and every part is in a sensible range (%d)", over);
+    CHECK(busier == pairs, "busier never means fewer notes: %d of %d", busier, pairs);
+    song_new(&s);
+    s.scene[0].part[1].seed = 9, write_part(&s, 0, 1), was = s, song_clear(&s, 0, 1), write_part(&s, 0, 1);
+    CHECK(same(&s, &was), "the same settings write the same part");
+    CHECK(s.key && s.scene[0].prog == 1, "the first tune chooses the key and chords");
+    song_new(&s), write_part(&s, 0, 0);
+    CHECK(!s.key, "a beat does not");
+    {                                                      /* chords played by hand lead */
+        uint8_t deg[MAXBARS];
+        static const uint8_t ch[4][3] = {{62, 65, 69}, {58, 62, 65}, {60, 65, 69}, {60, 64, 67}};       /* Dm Bb F C */
+        char t[8], all[40] = "";
+        song_new(&s);
+        for (int b = 0; b < 4; b++) for (int k = 0; k < 3; k++) song_add(&s, 0, 3, b * BAR, BAR - 9, ch[b][k], 90);
+        write_part(&s, 0, 1), write_chords(&s, 0, deg);
+        for (int b = 0; b < 4; b++) write_chord_text(&s, deg[b], t), strcat(all, t), strcat(all, " ");
+        CHECK(!s.scene[0].prog && !strcmp(all, "Dm A# F C "), "a bassline follows chords that were played: %s", all);
+        int n, a = song_clip(&s, 0, 1, &n);
+        CHECK(s.note[a].pitch % 12 == 2 && in_key(&s, 0, 1), "from the first note");
+    }
+    song_new(&s);
+    for (int i = 0; s.nnote < NNOTE - 3; i++) song_add(&s, 0, 3, i % 6144, 5, i / 6144 + 30, 90);
+    song_add(&s, 0, 1, 5, 5, 60, 90), was = s;
+    CHECK(!write_part(&s, 0, 1) && s.nnote == was.nnote && !memcmp(s.note, was.note, s.nnote * sizeof(note_t)), "no room: the notes stay");
+
+    boot(), go(1), tap(B_LFO);
+    CHECK(app_view.page == PG_WRITE && !count_clip(0, 1), "LFO opens the writer, and nothing is written yet");
+    app_enc(EN_K1, 1);
+    CHECK(!count_clip(0, 1), "nor by choosing a style");
+    app_button(B_SEL, 1), app_key(5, 1), app_key(5, 0), app_button(B_SEL, 0);
+    CHECK(!count_clip(0, 1), "nor by holding SEL for a loud note");
+    tap(B_SEL);
+    CHECK(count_clip(0, 1) && app_view.page == PG_WRITE, "SEL writes");
+    was = app_song, idle(4000), tap(B_SEL);
+    CHECK(!same(&was, &app_song) && write_own(&app_song, 0, 1), "SEL again writes another");
+    tap(B_ARP);
+    CHECK(same(&was, &app_song), "ARP goes back to the last one");
+    idle(4000), app_enc(EN_K2, 1), app_enc(EN_K2, 1), app_enc(EN_K2, 1);
+    CHECK(!same(&was, &app_song), "a knob changes the part");
+    tap(B_ARP);
+    CHECK(same(&was, &app_song), "and one ARP undoes the whole turn");
+    go(3), tap(B_SEL), tap(B_EDIT);
+    CHECK(app_view.page == PG_CHORDS, "EDIT goes to the key and chords");
+    was = app_song, idle(4000), app_enc(EN_K1, 2);
+    CHECK(app_song.key == (was.key + 3) % 24 + 1 && in_key(&app_song, 0, 1) && in_key(&app_song, 0, 3) && write_own(&app_song, 0, 1), "another key: both parts follow");
+    idle(4000), app_enc(EN_K3, 3);
+    CHECK(app_song.scene[0].prog == 4 && in_key(&app_song, 0, 1) && write_own(&app_song, 0, 3), "and other chords");
+    tap(B_LFO), step(EN_ALGO, 1), app_enc(EN_K1, 1);        /* the pitch of a note by hand */
+    was = app_song, tap(B_LFO), tap(B_EDIT), idle(4000), app_enc(EN_K1, 1);
+    const int mine = count_clip(0, 3);
+    CHECK(app_view.trk == 3 && !write_own(&app_song, 0, 3) && mine, "a part changed by hand is the player's");
+    {
+        int n, a = song_clip(&app_song, 0, 3, &n);
+        CHECK(!memcmp(&app_song.note[a], &was.note[a], (size_t)n * sizeof(note_t)), "and stays as it is in another key");
+    }
+    tap(B_EDIT), app_enc(EN_K1, 3);
+    CHECK(count_clip(0, 3) == mine, "and under the style knob");
+    tap(B_LFO);
+    CHECK(app_view.page == PG_CLIP, "LFO closes it");
+    go(1), app_enc(EN_K1, 4);
+    CHECK(app_song.scene[0].bars[1] == 8 && write_own(&app_song, 0, 1), "a longer clip is still a written one");
+    tap(B_LFO), idle(400), app_enc(EN_SELECT, 1), tap(B_SEL);
+    CHECK(app_song.nscene == 2 && count_clip(1, 1) && write_own(&app_song, 1, 1), "a new scene from the writer's page");
+    /* each type's first style, heard */
+    for (int ty = 0; ty < NTYPE; ty++) {
+        boot(), dood_init(&app_song.dood[1], ty), app_song_changed(), go(1), tap(B_LFO), tap(B_SEL);
+        if (ty == D_FISTFUL) {
+            char t[20];
+            sound_knob_text(1, 0, 0, t);
+            CHECK(!strcmp(t, "in key"), "Fistful's keys play the key's chords: %s", t);
+        }
+        tap(B_PLAY);
+        const double pk = run(2.5);
+        CHECK(pk > 0.02 && pk <= 1.0 && !sound_faults, "%s plays its part: %.3f", DOODAD[ty].title, pk);
+    }
+}
 static void t_save(void)                                 /* a song put back as the page does it plays the same */
 {
     static song_t keep;
@@ -352,10 +470,6 @@ static void t_save(void)                                 /* a song put back as t
     CHECK(!memcmp(a, L, sizeof a), "the same song sounds the same");
     keep.scene[1].repeats = 0, app_song = keep, app_song_changed();
     CHECK(app_song.nscene == 1 && !app_song.nnote, "a damaged song is replaced by a new one");
-}
-static int same(const song_t *a, const song_t *b)          /* (what lies past the last note does not count) */
-{
-    return !memcmp(a, b, offsetof(song_t, note)) && !memcmp(a->note, b->note, a->nnote * sizeof(note_t));
 }
 static void t_shelf(void)
 {
@@ -499,6 +613,32 @@ static void t_heard(int ty, int end)                       /* what the mixer doe
         CHECK(pl.on && off < on * 0.03, "%s is silent when another is soloed: %.4f", DOODAD[ty].title, off);
     }
 }
+static void t_clear(void)                                  /* SEQ on the song page */
+{
+    static song_t was;
+    boot(), song_demo(&app_song), app_song_changed(), step(EN_SELECT, 1), tap(B_HOME), was = app_song;
+    const int bass = count_clip(1, 1);
+    tap(B_SEQ);
+    CHECK(app_song.nscene == 5 && !count_clip(1, 0) && count_clip(1, 1) == bass && count_clip(2, 0), "SEQ clears only the highlighted clip");
+    tap(B_ARP);
+    CHECK(count_clip(1, 0) && app_song.nnote == was.nnote, "ARP brings it back");
+    tap(B_SEQ), tap(B_SEQ);
+    CHECK(app_song.nscene == 5, "a second press only asks about the scene");
+    idle(3000), tap(B_SEQ);
+    CHECK(app_song.nscene == 5, "and asks again after a while");
+    tap(B_SEQ);
+    CHECK(app_song.nscene == 4 && song_valid(&app_song), "twice on an empty clip removes the scene");
+    tap(B_ARP);
+    CHECK(app_song.nscene == 5 && app_song.nnote == was.nnote && !memcmp(app_song.note, was.note, was.nnote * sizeof(note_t)), "one ARP brings back the scene and the clip");
+}
+static void t_round(void)                                  /* a song of one scene, one bar, twice */
+{
+    boot(), song_add(&app_song, 0, 0, 0, 24, 0, 100), app_song.scene[0].bars[0] = 1, app_song.scene[0].repeats = 2, app_song_changed(), tap(B_HOME), tap(B_PLAY);
+    run(ticks(9 * BAR));
+    CHECK(pl.on && !pl.loop, "a song of one scene goes round");
+    tap(B_GLO), app_enc(EN_K4, 1), run(ticks(3 * BAR));
+    CHECK(!pl.on, "and stops when it is set to");
+}
 static void t_play(void)
 {
     boot();
@@ -517,6 +657,14 @@ static void t_play(void)
         run(ticks(BAR / 2));
     }
     run(ticks(4));
+    CHECK(pl.on && pl.scene == 0 && app_view.scene == 0, "after its last scene the song starts again");
+    run(ticks(7 * BAR));
+    CHECK(pl.on && pl.scene == 0, "and again");
+    tap(B_EDIT), run(ticks(7 * BAR));
+    CHECK(pl.on && pl.scene == 0 && app_view.page == PG_MIX, "with the mixer open too");
+    tap(B_EDIT), tap(B_GLO), app_enc(EN_K4, 1);
+    CHECK(app_song.ends && pl.on, "KNOB 4 on the shelf sets it to stop");
+    tap(B_GLO), tap(B_HOME), run(ticks(7 * BAR));
     CHECK(!pl.on, "the song ends after its last scene");
     step(EN_SELECT, -2), run(0.1), tap(B_PLAY), run(ticks(50)), app_enc(EN_SELECT, 2);
     CHECK(pl.scene == 0 && pl.next == 2, "SELECT while playing picks what comes next");
@@ -590,7 +738,8 @@ static void t_sound(void)
 int main(int argc, char **argv)
 {
     int all = argc < 2;
-    if (all || !strcmp(argv[1], "logic")) t_song(), t_record(), t_scenes(), t_notes(), t_copy(), t_move(), t_faces(), t_doodads(), t_old(), t_shelf(), t_length(), t_play(), t_save();
+    if (all || !strcmp(argv[1], "logic")) t_song(), t_record(), t_scenes(), t_notes(), t_copy(), t_move(), t_faces(), t_doodads(), t_old(), t_shelf(), t_length(), t_clear(), t_round(), t_play(), t_save();
+    if (all || !strcmp(argv[1], "write")) t_write();
     if (all || !strcmp(argv[1], "mixer")) t_mixer();
     if (all || !strcmp(argv[1], "heard1")) t_heard(0, 3);
     if (all || !strcmp(argv[1], "heard2")) t_heard(3, 6);
@@ -614,6 +763,11 @@ int main(int argc, char **argv)
         go(0), step(EN_SELECT, 3), shot("build/s2.ppm"), step(EN_SELECT, -1), tap(B_HOME), shot("build/s3.ppm"), tap(B_HOME);
         go(3), idle(400), step(EN_ALGO, 1 + count_clip(app_view.scene, 3)), shot("build/s4.ppm");
         step(EN_ALGO, 4), shot("build/s5.ppm"), app_enc(EN_ALGO, 3), idle(120), shot("build/s6.ppm"), step(EN_ALGO, 9), shot("build/s7.ppm"), tap(B_HOME), app_song_changed();
+        boot(), tap(B_LFO), shot("build/w0.ppm"), app_enc(EN_K2, 2), tap(B_SEL), idle(2000), shot("build/w1.ppm");
+        go(1), tap(B_SEL), idle(2000), shot("build/w2.ppm"), go(2), tap(B_SEL), idle(2000), shot("build/w3.ppm");
+        go(3), tap(B_SEL), tap(B_EDIT), idle(2000), shot("build/w4.ppm"), tap(B_LFO), shot("build/w5.ppm");
+        tap(B_PLAY), run(9), wav("build/written.wav", 9 * 44100), tap(B_PLAY), idle(400), app_enc(EN_SELECT, 1), shot("build/w6.ppm");
+        boot(), go(2), idle(3000), shot("build/w7.ppm");
         for (int n = 5; n < 9; n += 3) {                   /* the map with more doodads, a clip being copied */
             boot(), song_demo(&app_song);
             while (app_song.ndood < n) dood_init(&app_song.dood[app_song.ndood], app_song.ndood), song_add_dood(&app_song);
@@ -634,7 +788,7 @@ int main(int argc, char **argv)
             for (int i = 0; i < SCR * SCR; i++) { int c = app_fb[i]; fputc((c >> 11) * 255 / 31, o), fputc((c >> 5 & 63) * 255 / 63, o), fputc((c & 31) * 255 / 31, o); }
             fclose(o);
         }
-        boot(), song_demo(&app_song), app_song_changed(), tap(B_HOME), tap(B_PLAY);
+        boot(), song_demo(&app_song), app_song.ends = 1, app_song_changed(), tap(B_HOME), tap(B_PLAY);
         double pk = run(58);
         printf("demo peak %.3f, faults %u\n", pk, sound_faults);
         CHECK(pk > 0.1 && pk <= 1.0 && !sound_faults && !pl.on, "the demo plays to its end");
