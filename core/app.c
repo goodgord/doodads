@@ -1069,8 +1069,8 @@ void app_key(int k, int down)
     }
 }
 
-/* in blocks of one size: LOOM counts its effects' tails in blocks. A note starts at most a block (1.5 ms) early */
-#define BLK 64u
+/* in blocks of one size: LOOM counts its effects' tails in blocks. A note starts at most a block (3 ms) early */
+#define BLK 128u
 void app_render(float *l, float *r, uint32_t n)
 {
     static float bl[BLK], br[BLK];

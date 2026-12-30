@@ -3,6 +3,7 @@
 #include "../core/gfx.h"
 #include "../core/player.h"
 #include "../core/shelf.h"
+#include "../core/sound.h"
 #include "bridge.h"
 #include "store.h"
 #include <string.h>
@@ -45,6 +46,12 @@ void dd_start(uint32_t seed)
 void dd_button(int b, int down) { hold(), app_button(b, down), let_go(); }
 void dd_enc(int role, int n) { hold(), app_enc(role, n), let_go(); }
 void dd_key(int k, int down) { hold(), app_key(k, down), let_go(); }
+void dd_cores(int (*run)(void (*)(uint32_t), uint32_t), int (*wait)(void), void (*sync)(void), uint32_t (*clock)(void))
+{
+    const cores_t c = {run, wait, sync, clock};
+    sound_cores(&c);
+}
+void dd_busy(uint32_t pct, uint32_t n) { sound_busy(pct, n); }
 void dd_repaint(void) { gfx_forget(); }
 void dd_save(void) { app_keep(); }
 uint32_t dd_lights(void)

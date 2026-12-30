@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* The mix follows LOOM-8's app/engine.c (render_sub, engine_render; Charles Vestal, MPL-2.0): kits, voices, the two
- * sends (FX 1's return feeds nothing here), then the master. kit_load follows its app/ui.c kit_factory. */
+ * sends (FX 1's return feeds nothing here), then the master. So do the sharing between two cores (ws_take1, core2_job) and
+ * what is left out when there is too much to do (engine_load). kit_load follows its app/ui.c kit_factory. */
 #include "sound.h"
 #include "write.h"
 #include "synth.h"
@@ -56,7 +57,11 @@ static int8_t unit[MAXD];                                  /* the kit each dooda
 static float gl_cur[NKIT], pan_cur[NKIT], songpos, click_ph, click_a, click_hz;
 uint32_t sound_faults;
 float sound_hit[MAXD];
-uint8_t sound_last[MAXD], sound_drum_sel, sound_solo;
+uint8_t sound_last[MAXD], sound_drum_sel, sound_solo, sound_voices = NVOICE;
+#define MOST 128u                                          /* frames in a render at most */
+static float sent[2][MOST];                                /* what the last block sent to the effects */
+static uint32_t sent_n, slow_q8, late_pct, calm, lite_calm;
+static uint8_t lite, lite_now, voices_now = NVOICE;
 
 static int kit_uses_missing(const uint8_t *p)              /* the 909 cymbals need samples this build does not carry */
 {
@@ -384,6 +389,11 @@ void sound_init(song_t *s)
     sound_drum_sel = sound_solo = 0;
     fx_setup();
     master_init(MS);
+    memset(sent, 0, sizeof sent);
+    sent_n = 0;
+    sound_voices = voices_now = NVOICE, lite = lite_now = 0;
+    slow_q8 = late_pct = calm = lite_calm = 0;
+    synth_acid_lite(SY, 0);
     for (int t = 0; t < S->ndood; t++)
         sound_load(t);
     click_a = 0.0f;
@@ -427,12 +437,110 @@ float sound_sin(float x)
     x -= (float)(int32_t)x;
     return efx_sin(x < 0.0f ? x + 1.0f : x);
 }
+/* ---- too much to do: the acid basses get simpler first, then fewer voices sound, and come back two at a time ---- */
+void sound_busy(uint32_t pct, uint32_t frames)
+{
+    synth_load_hint(SY, pct, 0);
+    if (pct > 95u)
+        lite = 1, lite_calm = 0;
+    else if (pct >= 85u)
+        lite_calm = 0;
+    else if (lite && (lite_calm += frames) >= 44100u)
+        lite = 0;
+    slow_q8 = (slow_q8 * 63u + pct * 256u) / 64u;
+    late_pct = late_pct + pct > 100u ? late_pct + pct - 100u : 0u;     /* how far behind it is, in blocks of the sound */
+    if (late_pct >= 40u || slow_q8 > 90u * 256u)
+        sound_voices = NVOICE / 2, calm = 0;
+    else if (slow_q8 >= 80u * 256u)
+        calm = 0;
+    else if (sound_voices < NVOICE && (calm += frames) >= 44100u)
+        sound_voices += 2, calm = 0;
+    if (late_pct > 100u)
+        late_pct = 0;
+}
+static void busy_apply(void)
+{
+    if (lite != lite_now)
+        synth_acid_lite(SY, lite_now = lite);
+    if (sound_voices != voices_now)
+        synth_limit(SY, voices_now = sound_voices);
+}
+
+/* ---- two cores ---- */
+static cores_t two;
+static uint8_t have_two;
+void sound_cores(const cores_t *c)
+{
+    have_two = c != 0;
+    if (c)
+        two = *c, synth_clock = c->clock;
+}
+static void sync(void)
+{
+    if (have_two)
+        two.sync();
+}
+/* the effects run a block behind: on the sends of the last block, while this one's voices play. They take the wait back
+ * out of the echo's time; the reverb begins that much later (3 ms) */
+static float back[2][2][MOST], c2_l[MOST], c2_r[MOST], c2_s1[MOST], c2_s2[MOST];
+/* the voices to play, the dearest at the end. The second core takes them from the start and the first from the end, until
+ * they meet. Each writes its own count, then reads the other's: two that took the same one both give it back */
+static int8_t queue[NVOICE];
+static int32_t queue_n;
+static volatile int32_t took2, took1;
+static int take2(void)
+{
+    const int32_t a = took2 + 1;
+    int v;
+    took2 = a;
+    sync();
+    if (a > queue_n || a + took1 > queue_n) {
+        took2 = a - 1;
+        sync();
+        return -1;
+    }
+    v = queue[a - 1];
+    return v >= 0 && v < NVOICE ? v : -1;
+}
+static int take1(void)
+{
+    const int32_t b = took1 + 1;
+    took1 = b;
+    sync();
+    if (took2 + b > queue_n) {
+        took1 = b - 1;
+        sync();
+        return -1;
+    }
+    return queue[queue_n - b];
+}
+static void effects(void)
+{
+    memset(back, 0, sizeof back);
+    for (int k = 0; k < 2 && sent_n; k++)
+        fx_process_lag(FX(k), sent[k], back[k][0], back[k][1], sent_n, (int)sent_n);
+}
+static void clear2(uint32_t n)
+{
+    const uint32_t z = n * sizeof(float);
+    memset(c2_l, 0, z), memset(c2_r, 0, z), memset(c2_s1, 0, z), memset(c2_s2, 0, z);
+}
+static void job2(uint32_t n)                               /* the second core's: the effects, then what voices it can */
+{
+    int v;
+    n = n > MOST ? MOST : n;
+    effects();
+    clear2(n);
+    while ((v = take2()) >= 0)
+        synth_render_on(SY, 1, v, v + 1, c2_l, c2_r, c2_s1, c2_s2, n);
+}
 void sound_render(float *ol, float *or, uint32_t n)
 {
     static float pl_[128], pr_[128], ml[128], mr[128], s1[128], s2[128], dl[128], dr[128], d1[128], d2[128];
     const float bpm = (float)S->tempo * 0.1f;
     const uint32_t z = n * sizeof(float);
     float chk = 0.0f;
+    int on2;
     memset(pl_, 0, z), memset(pr_, 0, z), memset(ml, 0, z), memset(mr, 0, z), memset(s1, 0, z), memset(s2, 0, z);
     synth_tempo(SY, bpm);
     fx_tempo(FX(0), bpm);
@@ -444,7 +552,15 @@ void sound_render(float *ol, float *or, uint32_t n)
         songpos -= (float)EFX_SONG;
     efx_song = songpos;
     synth_conductor(S->key ? (S->key - 1) / 2 : 0, write_scale(S->key), 0);
+    busy_apply();
     synth_prepare(SY, n);
+    queue_n = synth_order(SY, queue);
+    synth_idle(SY, queue, (int)queue_n, n);
+    took1 = took2 = 0;
+    sync();
+    on2 = have_two && two.run(job2, n);
+    if (!on2)
+        effects();
     for (int t = 0; t < MAXD; t++) {
         const int u = unit[t];
         const float g = tp_level_gain(par[t][TP_LEVEL]);
@@ -469,9 +585,27 @@ void sound_render(float *ol, float *or, uint32_t n)
         gl_cur[u] = c;
         pan_cur[u] = p;
     }
-    synth_render(SY, 0, NVOICE, ml, mr, s1, s2, n);
-    fx_process(FX(0), s1, ml, mr, n);
-    fx_process(FX(1), s2, ml, mr, n);
+    for (int v; (v = take1()) >= 0;)
+        synth_render_on(SY, 0, v, v + 1, ml, mr, s1, s2, n);
+    if (on2) {
+        if (two.wait()) {                                  /* the second core failed: its share is done again here */
+            effects();
+            synth_bus_reset(SY, 1);
+            clear2(n);
+            for (int i = 0; i < took2 && i < queue_n; i++)
+                synth_render_on(SY, 0, queue[i], queue[i] + 1, c2_l, c2_r, c2_s1, c2_s2, n);
+        }
+        sync();
+        for (int i = took2; i < queue_n - took1; i++)      /* one that both gave back */
+            synth_render_on(SY, 0, queue[i], queue[i] + 1, ml, mr, s1, s2, n);
+        for (uint32_t i = 0; i < n; i++)
+            ml[i] += c2_l[i], mr[i] += c2_r[i], s1[i] += c2_s1[i], s2[i] += c2_s2[i];
+    }
+    for (uint32_t i = 0; i < n; i++) {
+        ml[i] += back[0][0][i] + back[1][0][i], mr[i] += back[0][1][i] + back[1][1][i];
+        sent[0][i] = s1[i], sent[1][i] = s2[i];
+    }
+    sent_n = n;
     master_process(MS, pl_, pr_, ml, mr, ol, or, n);
     for (uint32_t i = 0; i < n; i++) {
         if (click_a > 0.0005f) {
@@ -494,6 +628,7 @@ void sound_render(float *ol, float *or, uint32_t n)
             }
         fx_clear(FX(0));
         fx_clear(FX(1));
+        memset(sent, 0, sizeof sent);
         master_clear(MS);
         sound_faults++;
     }

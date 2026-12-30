@@ -4,6 +4,8 @@
 #   ./build.sh web     build the browser version: dist/doodads.html, one file
 #   ./build.sh play    serve it on this computer only, at http://localhost:8137/doodads.html
 #   ./build.sh fm1     build for the FM-1 (README.md says what it needs)
+#   ./build.sh fm1 0.1  the same as version 0.1, with a page to install it from
+#   ./build.sh fm1install  open that page to this computer
 #   ./build.sh fm1sim  run that build in fm1-base's simulator
 # The browser build needs clang with a wasm32 target (Apple's has one) and a wasm linker. Rust's linker does; set WASM_LD
 # to use another.
@@ -30,6 +32,8 @@ test)
     VENDOR="-fno-sanitize=shift"
     compile build/host cc -O2 -g -ffp-contract=off -fsanitize=undefined,address -fno-sanitize-recover=undefined
     cc -O2 -g -fsanitize=undefined,address -Wall -Wextra $INC tests/test.c build/host/*.o -o build/test -lm
+    cc -O2 -g -fsanitize=undefined,address -Wall -Wextra $INC tests/cores_test.c build/host/*.o -o build/cores_test -lm
+    build/cores_test
     pids=(); for t in logic store screen write mixer heard1 heard2 heard3 sound demo; do build/test $t > "build/$t.log" 2>&1 & pids+=($!); done
     ok=0; for p in "${pids[@]}"; do wait "$p" || ok=1; done
     for t in logic store screen write mixer heard1 heard2 heard3 sound demo; do echo "== $t"; tail -40 "build/$t.log"; done
@@ -56,10 +60,17 @@ fm1|fm1sim)
         ok=0; for p in "${pids[@]}"; do wait "$p" || ok=1; done
         grep -h "FAIL" build/fm1/runs/*.log || true; echo "simulator tests: $([ $ok = 0 ] && echo passed || echo failed)"; exit $ok
     fi
-    python3 tools/fm1_build.py "$T/base" "$T/fm1" --no-ble ;;
+    if [ -z "${2:-}" ]; then python3 tools/fm1_build.py "$T/base" "$T/fm1" --no-ble; exit; fi
+    python3 tools/fm1_build.py "$T/base" "$T/fm1" --no-ble --release "$2"      # a version to install, and its page
+    pkg=$(ls "$T/fm1/build/"doodads*"-$2.fwsc"); rm -rf build/fm1/site
+    python3 tools/fm1_installer.py "$T/base" "$T/fm1" "$pkg" "$2" build/fm1/site
+    echo "Now run ./build.sh fm1install" ;;
+fm1install)
+    echo "Open http://localhost:8138/install/ in Chrome (Control-C stops it)"
+    exec python3 -m http.server 8138 --bind 127.0.0.1 --directory build/fm1/site ;;
 play)
     [ -f dist/doodads.html ] || "$0" web
     echo "Open http://localhost:8137/doodads.html (Control-C stops it)"
     exec python3 -m http.server 8137 --bind 127.0.0.1 --directory dist ;;
-*) sed -n 3,9p "$0"; exit 2 ;;
+*) sed -n 3,11p "$0"; exit 2 ;;
 esac

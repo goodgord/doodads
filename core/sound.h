@@ -33,6 +33,12 @@ void sound_drum(int t, int d, int vel);
 void sound_click(int strong);
 void sound_silence(void);
 void sound_render(float *l, float *r, uint32_t n);         /* n up to 128, the same every time; the tempo is the song's */
+/* a second processor core, if the machine has one: run gives it a job (0: it cannot take it), wait waits until it is done
+ * (not 0: it failed), sync makes what one core wrote visible to the other. clock counts 24 million a second */
+typedef struct { int (*run)(void (*job)(uint32_t), uint32_t arg); int (*wait)(void); void (*sync)(void); uint32_t (*clock)(void); } cores_t;
+void sound_cores(const cores_t *c);                        /* after sound_init; 0: one core */
+void sound_busy(uint32_t pct, uint32_t frames);            /* how much of its time the last render took, for how many frames: too much, and less is played */
+extern uint8_t sound_voices;                               /* the voices that may sound now: 16, or fewer while it was too busy */
 float sound_sin(float turns);
 extern uint32_t sound_faults;                              /* blocks thrown away because the sum was not a number */
 extern float sound_hit[MAXD];                              /* 1 at a loud note; the screen lets it fall */

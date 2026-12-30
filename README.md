@@ -4,7 +4,8 @@ Doodads is a song-writing instrument for the M-VAVE FM-1, laid out like Korg Gad
 right. Scenes such as verse and chorus run top to bottom. Each doodad has one clip in each scene, and each clip has its own
 length.
 
-It runs in a browser. An FM-1 version builds and runs in a simulator. It has not been tried on a real FM-1 yet.
+It runs in a browser. It also runs on a real FM-1, where version 0.2 has played five busy tracks
+without glitches. That version is still being tested.
 
 ![The ten doodads' faceplates](docs/faceplates.png)
 
@@ -108,14 +109,22 @@ Both need clang and Python 3. The browser build also needs a WebAssembly linker,
 `./build.sh fm1` compiles it and checks its size and stack use. To make a file to install as well, it needs
 `uboot.boot`, `cfg_tool.bin` and `cfg/eq_cfg_hw.bin` from JieLi's AC79 SDK in `.toolchain/ac79-sdk/cpu/wl82/tools/`. `./build.sh fm1sim` runs the tests in `fm1/tests/` in fm1-base's simulator.
 
-The program takes 411 KB of the 582 KB available. It uses 377 KB of memory and leaves 98 KB free.
+`./build.sh fm1 0.2` builds version 0.2 and a web page to install it from. `./build.sh fm1install` opens that page to this
+computer only, at http://localhost:8138/install/. It needs Chrome or Edge. The page is fm1-base's installer, without its offer
+to replace the bootloader.
+
+The program takes 415 KB of the 582 KB available. It uses 391 KB of memory and leaves 84 KB free.
+
+The FM-1's two processor cores share the voices, and the second one also makes the echo and reverb. If there is still too
+much to work out in time, Squelcher gets a simpler filter, and then at most eight notes sound at once until it catches up.
+`tests/cores_test.c` checks that two cores play the same as one.
 
 Songs are written to the FM-1's storage a second after a change. The new copy is written in full before the old one is
 dropped, so a power cut leaves one or the other. `tests/store_test.c` cuts the power at random moments to check this.
 
 ## Not done yet
 
-- Trying it on a real FM-1. Its speed there has not been measured.
+- Measuring how much of its time the FM-1 spends on the sound. Version 0.2 has only been checked by ear there.
 - MIDI in and out.
 - One of LOOM-8's 11 kits, Twill, is left out. It uses sampled 909 cymbals, which this build does not carry.
 

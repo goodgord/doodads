@@ -9,6 +9,8 @@ static uint8_t swept;
 void app_init(void)
 {
     dd_start(plat_ticks24());
+    if (plat_cpu2_set(1) == 0)
+        dd_cores(plat_cpu2_run, plat_cpu2_wait, plat_cpu2_sync, plat_ticks24);
     quiet = 0;
 }
 
@@ -18,6 +20,7 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
 {
     static float l[APP_BLOCK], r[APP_BLOCK], gain;
     const float to = (float)master_q12 * (FULL / 4096.0f);
+    const uint32_t t0 = plat_ticks24();
     uint32_t i, pkt;
     int port;
     while (plat_midi_in(&pkt, &port))                      /* (not played yet) */
@@ -36,6 +39,11 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
         lr[2u * i] = (int32_t)(a > 2.0f * FULL ? 2.0f * FULL : a < -2.0f * FULL ? -2.0f * FULL : a);
         lr[2u * i + 1u] = (int32_t)(b > 2.0f * FULL ? 2.0f * FULL : b < -2.0f * FULL ? -2.0f * FULL : b);
     }
+#ifdef PLAT_HOST
+    (void)t0;                                              /* (the simulator plays the same whatever else the computer does) */
+#else
+    dd_busy((plat_ticks24() - t0) * 100u / (n * 544u), n); /* (544 ticks of 24 MHz a frame) */
+#endif
 }
 void app_panic(void) { quiet = 1; }                        /* an update is about to write the flash */
 

@@ -10,6 +10,8 @@ void dd_enc(int role, int n);
 void dd_key(int k, int down);
 void dd_frame(uint32_t ms);
 void dd_render(float *l, float *r, uint32_t n);
+void dd_cores(int (*run)(void (*)(uint32_t), uint32_t), int (*wait)(void), void (*sync)(void), uint32_t (*clock)(void));   /* there is a second core */
+void dd_busy(uint32_t pct, uint32_t n);                    /* how much of its time dd_render took */
 void dd_repaint(void);
 void dd_save(void);
 uint32_t dd_lights(void);                                  /* the buttons lit: bit B_* */
