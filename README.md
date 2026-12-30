@@ -1,0 +1,91 @@
+# Doodads
+
+Doodads is a song-writing instrument for the M-VAVE FM-1, laid out like Korg Gadget. Instruments ("doodads") run left to
+right. Scenes such as verse and chorus run top to bottom. Each doodad has one clip in each scene, and each clip has its own
+length.
+
+It runs in a browser. It does not run on the FM-1 yet.
+
+![The ten doodads' faceplates](docs/faceplates.png)
+
+## Try it
+
+On a Mac, with clang, Python 3 and Rust installed:
+
+```bash
+./build.sh play
+```
+
+Open <http://localhost:8137/doodads.html> and click the screen. The page lists the controls. It saves your song in the
+browser, one song at a time.
+
+## The doodads
+
+A new song starts with the first four. A song holds up to eight, with at most two Thumpers and two Squelchers.
+
+| Doodad | Sound | LOOM-8 engine |
+| --- | --- | --- |
+| Thumper | drum kit, 11 sounds on the white keys | kit |
+| Squelcher | acid bass, one note at a time | acid |
+| Tinkler | FM keys and bells | rayon |
+| Stacker | analogue-style chords and leads | knit |
+| Sweeper | wavetables that change shape | jacquard |
+| Swirler | organ with a rotary speaker | bellows |
+| Twanger | plucked, bowed and blown models | cane |
+| Clanger | metal, glass and wood | lace |
+| Crooner | voices | voile |
+| Fistful | a chord from every key | tartan |
+
+## How songs work
+
+- A scene lasts as long as its longest clip that has notes. Shorter clips loop under it.
+- Zoomed in on a clip, PLAY loops its scene, with all its doodads. On the HOME page, PLAY goes from the chosen scene to
+  the end of the song. Zooming in or out while playing switches between the two.
+- REC counts four beats, then loops the scene and adds what you play. It clicks on each beat until the scene has drums.
+- Turning down past the last scene asks about a new one. SEL copies a scene, and KNOB 1 picks which. SEQ starts an empty
+  one. Nothing is made until one of them is pressed. On the HOME page, SEL copies any scene to the end.
+- On the HOME page, KNOB 4 moves the highlighted scene up or down the song.
+- SAVE copies one clip: press it on the clip, move to another place, and press it again. SEQ cancels. The copy replaces
+  what was there and takes the same length. It works on the HOME page and zoomed in. Drums only copy to drums.
+- Turning right past the last doodad opens the chooser. SEL adds the doodad on screen and HOME cancels.
+- A tap on SEL opens a doodad, with its sounds and all its knobs. ENV, LFO and FX open it at those knobs.
+  GLO switches between its faceplate and its character.
+- A slow turn of ALGORITHM goes through a clip's notes, then on to the next doodad. A quick spin skips the notes. The four
+  knobs change the highlighted note's pitch, start, length and loudness, and SEQ removes it.
+- A copy has its own notes, so changing it does not change the original.
+- A song holds 32 scenes and 2,048 notes.
+
+## Build and test
+
+`./build.sh test` builds everything for this computer and runs the tests. `./build.sh web` builds `dist/doodads.html`.
+Both need clang and Python 3. The browser build also needs a WebAssembly linker, and finds the one Rust installs.
+
+| Folder | What is in it |
+| --- | --- |
+| `core/song.c` | the song and the ways to change it |
+| `core/player.c` | playing and recording |
+| `core/sound.c` | LOOM-8's engines, kit, delay, reverb and master, connected to the player |
+| `core/app.c` | the controls and the 240 x 240 screen |
+| `core/gfx.c`, `core/art.c`, `core/face.c` | drawing, the doodads' characters and their faceplates |
+| `web/` | the browser page |
+| `vendor/loom/` | LOOM-8's sound code, unchanged. `tools/vendor_loom.sh` copies it from a LOOM-8 checkout |
+
+## Not done yet
+
+- The FM-1 build. The core uses the FM-1's own buttons, encoders, keys and screen size, but its memory and processor use
+  on the FM-1 have not been measured.
+- A mixer.
+- One of LOOM-8's 11 kits, Twill, is left out. It uses sampled 909 cymbals, which this build does not carry.
+
+## Licence and credits
+
+Doodads is under the GNU General Public License, version 3 only (`LICENSE`). The sound code is from
+[LOOM-8](https://github.com/charlesvestal/fm1-loom) by Charles Vestal, mostly under the MPL 2.0. Its 303 and 909 code is
+under GPL 3.0. `vendor/loom/LICENSING.md` lists each source and its licence. The screen font is Terminus by Dimitar Toshkov
+Zhekov, under the SIL Open Font License 1.1.
+
+The 909 drum models, the 909 kick, snare and clap samples, and the plate reverb come from
+[9W9](https://github.com/athousanddetails/schwung-9W9) by athousanddetails. The 909 hat sample comes from
+[ER-99](https://github.com/matthewcieplak/er-99) by Matthew Cieplak, under GPL 3.0.
+
+This project is not connected with M-VAVE, Korg or any other instrument maker.

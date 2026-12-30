@@ -1,0 +1,476 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+/* The song, the player and the sound together, driven through the same controls as the instrument. */
+#include "app.h"
+#include "player.h"
+#include "sound.h"
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+static int bad, count;
+#define CHECK(c, ...) do { count++; if (!(c)) { bad++; printf("FAIL %d: ", __LINE__); printf(__VA_ARGS__); puts(""); } } while (0)
+static float L[44100 * 60], R[44100 * 60];
+static double run(double secs)                             /* render; the loudest sample */
+{
+    static double frame;
+    uint32_t n = (uint32_t)(secs * 44100), at = 0;
+    double pk = 0;
+    for (; at < n; at += 128) {
+        uint32_t k = n - at < 128 ? n - at : 128;
+        app_render(L + at, R + at, k);
+        for (uint32_t i = 0; i < k; i++) {
+            double a = fabs(L[at + i]), b = fabs(R[at + i]);
+            pk = a > pk ? a : pk, pk = b > pk ? b : pk;
+        }
+        if ((frame += k) >= 735)
+            frame -= 735, app_frame(17);
+    }
+    return pk;
+}
+static void tap(int b) { app_button(b, 1); app_button(b, 0); }
+static void idle(int ms) { while (ms > 0) app_frame(17), ms -= 17; }
+static void go(int t)                                      /* to a doodad, by flicks */
+{
+    while (app_view.trk != t) idle(300), app_enc(EN_ALGO, app_view.trk < t ? 4 : -4);
+    idle(300);
+}
+static void step(int role, int n) { for (int i = 0; i < abs(n); i++) idle(300), app_enc(role, n > 0 ? 1 : -1); }
+static double ticks(int t) { return t * 600.0 / (app_song.tempo * 96.0); }
+static void shot(const char *f)
+{
+    FILE *o = fopen(f, "wb");
+    for (int i = 0; i < 40; i++) app_frame(17);
+    fprintf(o, "P6 240 240 255\n");
+    for (int i = 0; i < SCR * SCR; i++) {
+        int c = app_fb[i];
+        fputc((c >> 11) * 255 / 31, o), fputc((c >> 5 & 63) * 255 / 63, o), fputc((c & 31) * 255 / 31, o);
+    }
+    fclose(o);
+}
+static void wav(const char *f, uint32_t n)
+{
+    FILE *o = fopen(f, "wb");
+    uint32_t h[11] = {0x46464952, 36 + n * 4, 0x45564157, 0x20746D66, 16, 0x00020001, 44100, 176400, 0x00100004, 0x61746164, n * 4};
+    fwrite(h, 4, 11, o);
+    for (uint32_t i = 0; i < n; i++) {
+        int16_t s[2] = {(int16_t)(fmaxf(-1, fminf(1, L[i])) * 32767), (int16_t)(fmaxf(-1, fminf(1, R[i])) * 32767)};
+        fwrite(s, 2, 2, o);
+    }
+    fclose(o);
+}
+static int count_clip(int sc, int t) { int n; song_clip(&app_song, sc, t, &n); return n; }
+
+static void t_song(void)
+{
+    static song_t s, was;
+    int n, a;
+    song_new(&s);
+    CHECK(song_valid(&s), "a new song is valid");
+    song_add(&s, 0, 2, 96, 24, 60, 90), song_add(&s, 0, 1, 0, 24, 40, 90), song_add(&s, 0, 2, 0, 24, 64, 90);
+    a = song_clip(&s, 0, 2, &n);
+    CHECK(n == 2 && s.note[a].at == 0 && s.note[a + 1].at == 96, "a clip's notes are in order");
+    song_add(&s, 0, 2, 96, 48, 60, 70);
+    CHECK(s.nnote == 3, "the same start and pitch replaces");
+    int c = song_copy_scene(&s, 0);
+    CHECK(c == 1 && s.nnote == 6 && song_valid(&s), "a scene copies with its notes");
+    song_clear(&s, 1, 2), song_add(&s, 1, 1, 10, 9, 41, 80);
+    song_clip(&s, 0, 2, &n);
+    CHECK(n == 2, "changing the copy leaves the original's notes alone");
+    song_clip(&s, 0, 1, &n);
+    CHECK(n == 1, "and its other clips");
+    CHECK(song_remove_scene(&s, 0) && s.nscene == 1 && s.nnote == 2 && song_valid(&s), "removing a scene");
+    CHECK(!song_remove_scene(&s, 0), "the last scene stays");
+    srand(1);                                              /* random edits: always valid, never past the end */
+    for (int i = 0; i < 60000; i++) {
+        int sc = rand() % s.nscene, t = rand() % s.ndood, k = rand() % 200;
+        if (k == 0) song_copy_scene(&s, sc);
+        else if (k == 1 && s.nscene > 20) song_remove_scene(&s, sc);
+        else if (k == 2) song_clear(&s, sc, t);
+        else if (k == 3 && s.ndood < MAXD) dood_init(&s.dood[s.ndood], rand() % NTYPE), song_add_dood(&s);
+        else if (k == 4 && s.ndood > 5) song_remove_dood(&s, rand() % s.ndood);
+        else if (k < 20 && s.nnote) { int j = rand() % s.nnote; song_change(&s, j, rand() % 6144, rand() % (is_kit(&s, s.note[j].trk) ? 11 : 128)); }
+        else song_add(&s, sc, t, rand() % 6144, 1 + rand() % 500, rand() % (is_kit(&s, t) ? 11 : 128), 1 + rand() % 127);
+        if (i % 50 == 0 && !song_valid(&s)) { CHECK(0, "valid after edit %d", i); break; }
+    }
+    CHECK(song_valid(&s) && s.nnote > 500, "60,000 random edits (%d notes, %d scenes)", s.nnote, s.nscene);
+    for (int i = 0; s.nnote < NNOTE; i++) song_add(&s, 0, 1, i % 6144, 5, i / 6144 + 30, 90);
+    was = s;
+    CHECK(!song_add(&s, 0, 3, 6143, 5, 1, 90) && !memcmp(&was, &s, sizeof s), "a full song refuses a note and is unchanged");
+}
+static void t_record(void)
+{
+    app_boot();
+    CHECK(run(0.5) < 1e-3, "silent at rest");
+    step(EN_ALGO, 1);
+    CHECK(app_view.trk == 1, "ALGORITHM moves to the next doodad");
+    app_enc(EN_K1, 0), app_button(B_REC, 1), app_button(B_REC, 0);
+    CHECK(pl.on && pl.rec && pl.countin == BAR, "REC counts a bar in");
+    CHECK(run(ticks(BAR - 6)) > 0.05, "the count-in clicks");
+    CHECK(app_song.nnote == 0 && pl.countin > 0, "nothing yet");
+    app_key(4, 1);                                          /* a little early for the first beat */
+    run(ticks(6 + 40)), app_key(4, 0);
+    run(ticks(96 - 40 + 5)), app_key(7, 1), run(ticks(48)), app_key(7, 0);   /* a little late for beat 2 */
+    CHECK(count_clip(0, 1) == 2, "two notes (%d)", count_clip(0, 1));
+    CHECK(app_song.note[0].at == 0 && app_song.note[1].at == 96, "on the grid: %d %d", app_song.note[0].at, app_song.note[1].at);
+    CHECK(abs(app_song.note[1].len - 48) <= 2, "as long as they were held: %d", app_song.note[1].len);
+    CHECK(app_song.note[0].pitch == 57, "the key's pitch");
+    int p0 = pl.pos;
+    run(ticks(4 * BAR));
+    CHECK(pl.on && pl.scene == 0 && abs(pl.pos - p0) <= 1, "it loops after four bars");
+    tap(B_REC);
+    CHECK(pl.on && !pl.rec, "REC again: recording off, still looping");
+    tap(B_PLAY);
+    CHECK(!pl.on, "PLAY stops");
+    run(3);
+    CHECK(run(0.5) < 2e-3, "and it falls silent");
+    tap(B_ARP);
+    CHECK(app_song.nnote == 0, "undo takes the recording back");
+    tap(B_ARP);
+    CHECK(app_song.nnote == 2, "undo again returns it");
+    /* played early by less than half a step while looping: heard once, not again when the player reaches it */
+    app_boot(), go(2), tap(B_REC), run(ticks(BAR + 90));
+    app_key(10, 1), run(ticks(3)), app_key(10, 0);
+    CHECK(app_song.note[0].at == 96, "early note goes on beat 2 (%d)", app_song.note[0].at);
+    sound_silence(), run(ticks(2));
+    CHECK(player_sounding() == 0, "the player does not repeat the note just played early");
+    run(ticks(3)); CHECK(player_sounding() == 0, "nor just after");
+    run(ticks(4 * BAR + 3)); CHECK(player_sounding() == 1, "the next time round it plays it");
+    run(ticks(4));
+    /* the last moment of the loop goes to its start */
+    run(ticks(4 * BAR - pl.pos % (4 * BAR) - 4)), app_key(12, 1), run(ticks(1)), app_key(12, 0);
+    CHECK(app_song.nnote == 2 && app_song.note[0].at == 0, "the end of the loop rounds to its start");
+    for (int i = 0; i < app_song.nnote; i++) CHECK(app_song.note[i].at < 4 * BAR && app_song.note[i].at % 24 == 0, "on the grid");
+    tap(B_PLAY);
+    /* drums: the white keys; a black key plays nothing */
+    app_boot(), tap(B_REC), run(ticks(BAR + 2)), app_key(0, 1), app_key(1, 1), app_key(2, 1);
+    CHECK(count_clip(0, 0) == 2, "two drums");
+    app_key(0, 0), app_key(1, 0), app_key(2, 0), tap(B_PLAY);
+}
+static void t_scenes(void)
+{
+    app_boot(), idle(1000);
+    song_add(&app_song, 0, 1, 0, 24, 50, 90);
+    step(EN_SELECT, 1), step(EN_SELECT, 9), app_enc(EN_SELECT, 30);
+    CHECK(app_song.nscene == 1, "however far down you turn, no scene is made");
+    app_enc(EN_SELECT, -1), step(EN_SELECT, 1), tap(B_SEL);
+    CHECK(app_song.nscene == 2 && app_view.scene == 1 && app_song.nnote == 2, "SEL on the new scene's place copies");
+    CHECK(app_view.page == PG_CLIP, "and stays with the clips");
+    step(EN_SELECT, 1), tap(B_SEQ);
+    CHECK(app_song.nscene == 3 && app_song.nnote == 2, "SEQ there makes an empty one");
+    step(EN_SELECT, 1), step(EN_K1, -2), tap(B_SEL);
+    CHECK(app_song.nscene == 4 && app_song.nnote == 3, "KNOB 1 there picks another scene to copy");
+    step(EN_SELECT, 1), tap(B_PLAY);
+    CHECK(app_song.nscene == 4 && pl.on && pl.scene == 3, "PLAY there leaves the place and loops the last scene");
+    tap(B_PLAY), tap(B_HOME);
+    CHECK(app_view.page == PG_MAP, "a tap on HOME leaves the map open");
+    step(EN_SELECT, -3), tap(B_SEL);
+    CHECK(app_song.nscene == 5 && app_view.scene == 4, "SEL on the map copies to the end");
+    tap(B_SEQ);
+    CHECK(app_song.nscene == 4, "SEQ on the map removes a scene");
+    tap(B_HOME);
+    app_button(B_HOME, 1), idle(500), app_button(B_HOME, 0);
+    CHECK(app_view.page == PG_CLIP, "HOME held closes when let go");
+}
+static const note_t *only(int sc, int t) { int n, a = song_clip(&app_song, sc, t, &n); return &app_song.note[a]; }
+static void t_notes(void)
+{
+    app_boot(), idle(500);
+    song_add(&app_song, 0, 1, 96, 24, 50, 90), song_add(&app_song, 0, 1, 0, 24, 48, 90), song_add(&app_song, 0, 2, 48, 24, 70, 90);
+    step(EN_ALGO, 1);
+    step(EN_K1, 1);
+    CHECK(only(0, 1)->pitch == 48 && app_song.dood[1].knob[0] != 255, "no note highlighted: the knobs are the sound's");
+    step(EN_ALGO, 1), step(EN_K1, 2);
+    CHECK(app_view.trk == 1 && only(0, 1)->pitch == 50, "a slow turn highlights the first note, KNOB 1 moves it up");
+    step(EN_K1, 1), step(EN_K2, 4);
+    CHECK(song_find(&app_song, 0, 1, 96, 51) >= 0 && count_clip(0, 1) == 2, "KNOB 2 moves it later");
+    step(EN_K1, -1);
+    CHECK(song_find(&app_song, 0, 1, 96, 49) >= 0 && count_clip(0, 1) == 2, "it steps over a note in the way, and loses neither");
+    step(EN_K3, 2), step(EN_K4, 3);
+    const note_t *m = &app_song.note[song_find(&app_song, 0, 1, 96, 49)];
+    CHECK(m->len == 48 && m->vel == 102, "KNOB 3 its length, KNOB 4 its loudness: %d %d", m->len, m->vel);
+    step(EN_K2, -40);
+    CHECK(song_find(&app_song, 0, 1, 0, 49) >= 0, "it stops at the clip's start");
+    tap(B_ARP);
+    CHECK(song_find(&app_song, 0, 1, 0, 48) >= 0 && song_find(&app_song, 0, 1, 96, 50) >= 0, "one undo takes the whole run back");
+    step(EN_ALGO, 2);
+    CHECK(app_view.trk == 1, "through both notes");
+    step(EN_ALGO, 1);
+    CHECK(app_view.trk == 2, "then on to the next doodad");
+    step(EN_ALGO, -1), step(EN_K1, 1);
+    CHECK(app_view.trk == 1 && song_find(&app_song, 0, 1, 96, 51) >= 0, "back again lands on the last note");
+    tap(B_SEQ);
+    CHECK(count_clip(0, 1) == 1, "SEQ removes the highlighted note");
+    go(0), idle(300);
+    for (int i = 0; i < 12; i++) app_enc(EN_ALGO, 1), app_frame(34);
+    CHECK(app_view.trk == 1 && app_song.ndood == 4 && app_view.page == PG_CLIP, "a long flick goes on by one doodad (%d)", app_view.trk);
+    app_boot(), idle(500), song_add(&app_song, 0, 0, 0, 24, 10, 90), step(EN_ALGO, 1), step(EN_K1, 5), step(EN_K3, 3);
+    CHECK(only(0, 0)->pitch == 10 && only(0, 0)->len == 24, "a drum stays in the kit, and has no length");
+    srand(4), app_boot(), song_demo(&app_song), app_song_changed(), tap(B_PLAY);
+    for (int i = 0; i < 6000; i++) {                       /* anything at all, with the song going */
+        int w = rand() % 40;
+        if (w < 28) app_enc(rand() % NE, rand() % 9 - 4);
+        else if (w < 34) app_key(rand() % NKEY, rand() & 1);
+        else app_button(rand() % NB, rand() & 1);
+        app_frame((uint32_t)(rand() % 60));
+        static float x[2][64];
+        app_render(x[0], x[1], 64);
+        if (!song_valid(&app_song)) { CHECK(0, "valid after control %d", i); break; }
+    }
+    CHECK(song_valid(&app_song) && !sound_faults, "6,000 random controls: %d doodads, %d scenes, %d notes", app_song.ndood, app_song.nscene, app_song.nnote);
+    for (int b = 0; b < NB; b++) app_button(b, 0);
+    for (int k = 0; k < NKEY; k++) app_key(k, 0);
+}
+static void t_copy(void)
+{
+    app_boot(), idle(500), song_add_scene(&app_song), song_add_scene(&app_song);
+    for (int i = 0; i < 3; i++) song_add(&app_song, 0, 3, i * 100, 24 + i, 60 + i, 90 + i), song_add(&app_song, 0, 0, i * 24, 24, i, 90);
+    song_add(&app_song, 2, 3, 7, 24, 40, 90), app_song.scene[0].bars[3] = 2;
+    song_t was = app_song;
+    go(3), tap(B_HOME), tap(B_SAVE), step(EN_SELECT, 2), tap(B_SAVE);
+    int n, a = song_clip(&app_song, 0, 3, &n), m, b = song_clip(&app_song, 2, 3, &m), same = n == 3 && m == 3;
+    for (int i = 0; i < 3 && same; i++) { note_t q = app_song.note[b + i]; q.scene = 0; same = !memcmp(&q, &app_song.note[a + i], sizeof q); }
+    CHECK(same && app_song.scene[2].bars[3] == 2 && app_song.nnote == 9, "SAVE, two scenes down, SAVE: an exact copy, in place of the old notes");
+    CHECK(app_view.page == PG_MAP && app_song.nscene == 3, "still on the map");
+    tap(B_ARP);
+    CHECK(!memcmp(was.note, app_song.note, app_song.nnote * sizeof(note_t)) && app_song.nnote == was.nnote && app_song.scene[2].bars[3] == 4, "undo");
+    step(EN_SELECT, -2), tap(B_SAVE), step(EN_ALGO, -3), tap(B_SAVE);
+    CHECK(app_song.nnote == was.nnote, "a tune does not go on the drums");
+    step(EN_ALGO, 2), tap(B_SAVE);
+    CHECK(count_clip(0, 2) == 3, "but does on another doodad");
+    step(EN_SELECT, 1), tap(B_SAVE), step(EN_SELECT, -1), tap(B_SAVE);
+    CHECK(count_clip(0, 2) == 3, "an empty clip is not picked up");
+    tap(B_SEQ), step(EN_SELECT, 1), tap(B_SEQ);
+    CHECK(app_song.nscene == 2, "SEQ cancels the copy; the next one removes the scene");
+    tap(B_HOME), step(EN_SELECT, -1), go(3), tap(B_SAVE), step(EN_SELECT, 4), tap(B_SAVE);
+    CHECK(app_view.page == PG_CLIP && app_song.nscene == 2 && count_clip(1, 3) == 3, "it works zoomed in, and makes no scene");
+}
+static void t_move(void)
+{
+    static song_t was;
+    app_boot(), idle(500), song_demo(&app_song), app_song_changed(), was = app_song;
+    const int N = app_song.nscene;
+    int had[8];
+    for (int i = 0; i < N; i++) { had[i] = 0; for (int t = 0; t < 4; t++) had[i] += count_clip(i, t); }
+    tap(B_HOME), step(EN_SELECT, 1), step(EN_K4, 2);
+    int c = 0;
+    for (int t = 0; t < 4; t++) c += count_clip(3, t);
+    CHECK(app_view.scene == 3 && c == had[1] && app_song.scene[3].title == was.scene[1].title && app_song.scene[1].title == was.scene[2].title, "KNOB 4 moves a scene down two");
+    CHECK(song_valid(&app_song) && app_song.nnote == was.nnote, "and the song is whole");
+    tap(B_ARP);
+    CHECK(!memcmp(&was, &app_song, sizeof was), "one undo puts it back");
+    app_enc(EN_K4, 99);
+    CHECK(app_view.scene == N - 1 && song_valid(&app_song), "it stops at the end");
+    app_enc(EN_K4, -99);
+    CHECK(app_view.scene == 0 && song_valid(&app_song), "and at the start");
+    tap(B_ARP); CHECK(!memcmp(&was, &app_song, sizeof was), "undone again");
+    tap(B_HOME), step(EN_SELECT, -9), step(EN_SELECT, 1), tap(B_PLAY), run(0.5), tap(B_HOME);
+    int at = pl.pos;
+    step(EN_K4, 1);
+    CHECK(pl.on && pl.scene == 2 && pl.next == -1 && pl.pos >= at && app_view.scene == 2, "the scene playing goes on playing as it moves");
+    tap(B_PLAY);
+}
+static void t_faces(void)
+{
+    for (int ty = 0; ty < NTYPE; ty++) {
+        static uint16_t was[SCR * SCR];
+        app_boot(), idle(500), dood_init(&app_song.dood[0], ty), sound_load(0), tap(B_SEL), idle(100);
+        memcpy(was, app_fb, sizeof was);
+        for (int p = 0; p < NPAGE; p++) {
+            for (int k = 0; k < 4; k++) app_enc(EN_K1 + k, 200), app_frame(17), app_enc(EN_K1 + k, -400), app_frame(17);
+            app_key(7, 1), app_frame(17), app_key(7, 0), step(EN_SELECT, 1);
+        }
+        CHECK(memcmp(was, app_fb, sizeof was), "faceplate %d shows its knobs", ty);
+        memcpy(was, app_fb, sizeof was), tap(B_GLO), app_frame(17);
+        CHECK(memcmp(was, app_fb, sizeof was) && app_view.page == PG_PANEL, "GLO shows the character %d", ty);
+        tap(B_GLO);
+    }
+}
+static void t_doodads(void)
+{
+    app_boot(), idle(500), song_add(&app_song, 0, 3, 0, 24, 60, 90), song_add(&app_song, 0, 2, 0, 24, 61, 90);
+    go(3), step(EN_ALGO, 2);
+    CHECK(app_view.page == PG_PICK && app_song.ndood == 4, "right past the last doodad opens the chooser and adds nothing");
+    tap(B_REC); CHECK(app_view.page == PG_CLIP, "REC closes it"); tap(B_PLAY), step(EN_ALGO, 1);
+    step(EN_ALGO, 5), app_key(5, 1);
+    double pk = run(0.4);
+    app_key(5, 0);
+    CHECK(pk > 0.01, "the choice can be played: %.3f", pk);
+    app_enc(EN_PRESET, 2), tap(B_HOME);
+    CHECK(app_view.page == PG_CLIP && app_song.ndood == 4 && app_view.trk == 3, "HOME cancels");
+    go(3), step(EN_ALGO, 2), step(EN_ALGO, 8);
+    int ty = app_song.dood[4].type;
+    app_enc(EN_PRESET, 1), tap(B_SEL);
+    CHECK(app_song.ndood == 5 && app_view.trk == 4 && app_song.dood[4].type == ty && app_song.dood[4].preset == 1, "SEL adds it with the sound chosen");
+    CHECK(app_view.page == PG_CLIP, "and shows its clip");
+    go(2), tap(B_SEL);
+    CHECK(app_view.page == PG_PANEL, "a tap on SEL opens the doodad");
+    for (int i = 0; i < 5; i++) { step(EN_SELECT, 1); app_enc(EN_K1, 3); }
+    CHECK(app_song.dood[2].knob[20] != 255 && app_view.scene == 0, "SELECT goes through its pages of knobs");
+    app_enc(EN_PRESET, 1);
+    CHECK(app_song.dood[2].preset == 1 && app_song.dood[2].knob[20] == 255, "a new sound brings its own knobs");
+    tap(B_SEL), app_button(B_SEL, 1), app_key(3, 1), app_key(3, 0), app_button(B_SEL, 0);
+    CHECK(app_view.page == PG_CLIP, "SEL held for a loud note does not open it");
+    tap(B_ENV); CHECK(app_view.page == PG_PANEL, "ENV opens it at the envelope");
+    tap(B_SEQ); CHECK(app_song.ndood == 5, "SEQ once removes nothing");
+    tap(B_SEQ); CHECK(app_song.ndood == 4 && count_clip(0, 2) == 1 && only(0, 2)->pitch == 60, "twice removes it; the rest move up with their clips");
+    tap(B_ARP); CHECK(app_song.ndood == 5 && count_clip(0, 2) == 1 && only(0, 2)->pitch == 61, "undo brings it back");
+    for (int i = 0; app_song.ndood < MAXD && i < 9; i++) go(app_song.ndood - 1), step(EN_ALGO, 1 + count_clip(0, app_view.trk)), tap(B_SEL);
+    int kits = 0;
+    for (int t = 0; t < app_song.ndood; t++) kits += is_kit(&app_song, t);
+    CHECK(app_song.ndood == MAXD && kits == 2, "eight at most, two of them kits (%d, %d)", app_song.ndood, kits);
+}
+/* the first version's songs */
+static void t_old(void)
+{
+    static struct { uint32_t magic; uint16_t tempo; uint8_t nscene, quant; uint8_t dood[4][6], scene[32][6]; uint16_t nnote, spare; note_t note[2048]; } o;
+    o.magic = SONG_MAGIC, o.tempo = 1230, o.nscene = 2, o.nnote = 2;
+    for (int t = 0; t < 4; t++) o.dood[t][0] = (uint8_t)t, o.dood[t][1] = 90, memset(&o.dood[t][2], 255, 4);
+    o.dood[1][2] = 77;
+    for (int i = 0; i < 32; i++) memcpy(o.scene[i], (uint8_t[]){1, 4, 2, 4, 1, 0}, 6);
+    o.note[0] = (note_t){24, 24, 3, 90, 0, 0}, o.note[1] = (note_t){48, 24, 60, 90, 1, 3};
+    CHECK(sizeof o == 16612 && app_load(&o, sizeof o), "a song from the first version loads");
+    CHECK(app_song.tempo == 1230 && app_song.nscene == 2 && app_song.scene[1].bars[2] == 2 && app_song.dood[1].knob[0] == 77 &&
+          app_song.dood[2].preset == 2 && app_song.note[1].pitch == 60, "with everything in its place");
+    CHECK(!app_load(&o, 500) && song_valid(&app_song), "anything else starts a new song");
+}
+static void t_save(void)                                 /* a song put back as the page does it plays the same */
+{
+    static song_t keep;
+    static float a[44100 * 4];
+    for (int i = 0; i < 2; i++) {
+        app_boot();
+        if (!i) song_demo(&keep);
+        app_song = keep, app_song_changed(), step(EN_SELECT, 2), tap(B_PLAY), run(4);
+        if (!i) memcpy(a, L, sizeof a);
+    }
+    CHECK(!memcmp(a, L, sizeof a), "the same song sounds the same");
+    keep.scene[1].repeats = 0, app_song = keep, app_song_changed();
+    CHECK(app_song.nscene == 1 && !app_song.nnote, "a damaged song is replaced by a new one");
+}
+static void t_play(void)
+{
+    app_boot();
+    song_new(&app_song);
+    app_song.nscene = 3;
+    song_add(&app_song, 0, 0, 0, 24, 0, 100);              /* one bar of drums under a two-bar bass */
+    app_song.scene[0].bars[1] = 2, song_add(&app_song, 0, 1, 0, 40, 45, 100);
+    song_add(&app_song, 1, 3, 0, 1500, 60, 100), app_song.scene[1].bars[3] = 1, app_song.scene[1].repeats = 2;
+    song_add(&app_song, 2, 2, 0, 24, 60, 100), app_song.scene[2].bars[2] = 3;
+    CHECK(song_scene_bars(&app_song, 0, -1) == 2 && song_scene_bars(&app_song, 2, -1) == 3, "the longest clip with notes sets a scene's length");
+    tap(B_HOME), tap(B_PLAY);                              /* zoomed out: the song */
+    const int bar_scene[7] = {0, 0, 1, 1, 2, 2, 2};
+    for (int b = 0; b < 7; b++) {
+        run(ticks(BAR / 2));
+        CHECK(pl.on && pl.scene == bar_scene[b] && app_view.scene == bar_scene[b], "bar %d plays and shows scene %d", b, bar_scene[b]);
+        run(ticks(BAR / 2));
+    }
+    run(ticks(4));
+    CHECK(!pl.on, "the song ends after its last scene");
+    step(EN_SELECT, -2), run(0.1), tap(B_PLAY), run(ticks(50)), app_enc(EN_SELECT, 2);
+    CHECK(pl.scene == 0 && pl.next == 2, "SELECT while playing picks what comes next");
+    run(ticks(2 * BAR));
+    CHECK(pl.scene == 2, "and it comes at the scene's end");
+    tap(B_PLAY), tap(B_HOME), app_enc(EN_SELECT, -2), tap(B_PLAY);
+    run(ticks(9 * BAR));
+    CHECK(pl.on && pl.scene == 0 && app_view.scene == 0, "zoomed in, PLAY loops the scene in view");
+    app_enc(EN_SELECT, 1), run(ticks(6 * BAR));
+    CHECK(pl.on && pl.scene == 1, "SELECT moves the loop to another scene");
+    tap(B_HOME), run(ticks(3 * BAR));
+    CHECK(pl.scene == 2, "zooming out lets the song play on");
+    tap(B_HOME), run(ticks(8 * BAR));
+    CHECK(pl.on && pl.scene == 2, "zooming in loops again, even in the last scene");
+    tap(B_REC), tap(B_HOME), run(ticks(8 * BAR));
+    CHECK(pl.on && pl.rec && pl.scene == 2, "recording loops when zoomed out too");
+    tap(B_REC), run(ticks(4 * BAR));
+    CHECK(!pl.on, "recording off while zoomed out: the song goes on to its end");
+}
+static void t_sound(void)
+{
+    double worst = 0;
+    app_boot();
+    static int total;
+    for (int ty = 0; ty < NTYPE; ty++) {
+        int c = sound_presets(ty);
+        const int t = 1, kit = ty == D_THUMPER;
+        total += c;
+        CHECK(c > 0, "presets");
+        sound_drop(0), dood_init(&app_song.dood[0], D_STACKER), sound_load(0);
+        dood_init(&app_song.dood[t], ty);
+        go(t);
+        for (int k = 0; k < c; k++) {
+            app_song.dood[t].preset = (uint8_t)k;
+            sound_load(t);
+            double loud = 0;
+            for (int d = 0; d < (kit ? 11 : 1); d++) {
+                static const int W[11] = {0, 2, 4, 6, 7, 9, 11, 12, 14, 16, 18};
+                app_key(kit ? W[d] : 12, 1);
+                double pk = run(kit ? 0.12 : 0.35);
+                if (!kit && pk < 0.02) pk = run(3), printf("%s %s swells to %.3f\n", DOODAD[ty].title, sound_preset_title(ty, k), pk);
+                app_key(kit ? W[d] : 12, 0);
+                if (kit) CHECK(pk > 0.004, "kit %s, sound %s: %.4f", sound_preset_title(ty, k), sound_drum_title(d), pk);
+                loud = pk > loud ? pk : loud;
+            }
+            CHECK(loud > 0.01 && loud < 1.2, "%s %s: peak %.3f", DOODAD[ty].title, sound_preset_title(ty, k), loud);
+            worst = loud > worst ? loud : worst;
+        }
+        app_song.dood[t].preset = 0, sound_load(t);
+        for (int p = 0; p < NPAGE; p++)
+            for (int k = 0; k < 4; k++) {                  /* every knob, end to end, with the sound going */
+                char x[20];
+                app_key(6, 1);
+                if (sound_page(t, p))
+                    for (int i = 0; i < 100; i++) sound_turn(t, p, k, i < 50 ? 1 : -1), run(0.002), sound_knob_text(t, p, k, x), sound_knob_title(t, p, k, x);
+                app_key(6, 0);
+            }
+        dood_t was = app_song.dood[t];
+        static float a[13230], b2[13230];
+        for (int i = 0; i < 2; i++) {                      /* the knobs come back from the song as they were */
+            app_boot(), app_song.dood[t] = was, app_song_changed(), go(t), app_key(6, 1), run(0.3);
+            memcpy(i ? b2 : a, L, sizeof a);
+        }
+        CHECK(!memcmp(a, b2, sizeof a), "%s sounds the same loaded again", DOODAD[ty].title);
+        app_key(6, 0), app_boot();
+    }
+    printf("%d sounds\n", total);
+    CHECK(sound_faults == 0, "no bad sums (%u)", sound_faults);
+    printf("loudest single sound: %.3f\n", worst);
+}
+int main(int argc, char **argv)
+{
+    int all = argc < 2;
+    if (all || !strcmp(argv[1], "logic")) t_song(), t_record(), t_scenes(), t_notes(), t_copy(), t_move(), t_faces(), t_doodads(), t_old(), t_play(), t_save();
+    if (all || !strcmp(argv[1], "sound")) t_sound();
+    if (all || !strcmp(argv[1], "demo")) {
+        app_boot(), song_demo(&app_song);
+        CHECK(song_valid(&app_song), "the demo is valid");
+        app_song_changed(), shot("build/s0.ppm"), step(EN_SELECT, 2), go(2), step(EN_ALGO, 4), shot("build/s1.ppm");
+        go(0), step(EN_SELECT, 3), shot("build/s2.ppm"), step(EN_SELECT, -1), tap(B_HOME), shot("build/s3.ppm"), tap(B_HOME);
+        go(3), idle(400), step(EN_ALGO, 1 + count_clip(app_view.scene, 3)), shot("build/s4.ppm");
+        step(EN_ALGO, 4), shot("build/s5.ppm"), tap(B_HOME), app_song_changed();
+        for (int n = 5; n < 9; n += 3) {                   /* the map with more doodads, a clip being copied */
+            app_boot(), song_demo(&app_song);
+            while (app_song.ndood < n) dood_init(&app_song.dood[app_song.ndood], app_song.ndood), song_add_dood(&app_song);
+            app_song_changed(), go(3), tap(B_HOME), shot(n == 5 ? "build/m5.ppm" : "build/m8.ppm");
+            tap(B_SAVE), step(EN_ALGO, 1), step(EN_SELECT, 1), shot(n == 5 ? "build/n5.ppm" : "build/n8.ppm");
+        }
+        for (int ty = 0; ty < NTYPE; ty++) {
+            char f[32];
+            app_boot(), dood_init(&app_song.dood[1], ty), sound_load(1), go(1), tap(B_SEL);
+            sound_hit[1] = 0;
+            snprintf(f, sizeof f, "build/d%d.ppm", ty), shot(f);
+            app_key(6, 1), app_key(6, 0), app_frame(50);
+            app_frame(50);
+            FILE *o = fopen((snprintf(f, sizeof f, "build/h%d.ppm", ty), f), "wb");
+            fprintf(o, "P6 240 240 255\n");
+            for (int i = 0; i < SCR * SCR; i++) { int c = app_fb[i]; fputc((c >> 11) * 255 / 31, o), fputc((c >> 5 & 63) * 255 / 63, o), fputc((c & 31) * 255 / 31, o); }
+            fclose(o);
+        }
+        app_boot(), song_demo(&app_song), app_song_changed(), tap(B_HOME), tap(B_PLAY);
+        double pk = run(58);
+        printf("demo peak %.3f, faults %u\n", pk, sound_faults);
+        CHECK(pk > 0.1 && pk <= 1.0 && !sound_faults && !pl.on, "the demo plays to its end");
+        wav("build/demo.wav", 58 * 44100);
+    }
+    printf("%d checks, %d failed\n", count, bad);
+    return bad != 0;
+}

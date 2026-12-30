@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<!-- SPDX-License-Identifier: GPL-3.0-only -->
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Doodads</title>
+<style>
+:root { color-scheme: dark; --edge: #3a3d42; --face: #202226; --text: #e6e7e9; --soft: #a2a6ad; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #121316; color: var(--text); font: 15px/1.45 system-ui, sans-serif; display: grid; justify-items: center; padding: 20px 12px 40px; }
+main { width: min(900px, 100%); display: grid; gap: 18px; }
+#panel { background: var(--face); border: 1px solid var(--edge); border-radius: 14px; padding: 18px; display: grid; gap: 16px; touch-action: none; user-select: none; -webkit-user-select: none; }
+#top { display: grid; grid-template-columns: minmax(84px, 1fr) minmax(0, 440px) minmax(84px, 1fr); gap: 12px; align-items: center; }
+#shot { position: relative; }
+canvas { width: 100%; aspect-ratio: 1; image-rendering: pixelated; display: block; border-radius: 6px; background: #0b0b0b; }
+#start { position: absolute; inset: 0; width: 100%; background: #0b0b0bE6; border: 0; border-radius: 6px; color: #fff; font: inherit; font-size: 19px; padding: 24px; cursor: pointer; }
+.col { display: grid; gap: 14px; justify-items: center; }
+.knobs { display: grid; grid-template-columns: repeat(4, 1fr); justify-items: center; }
+.knob { display: grid; justify-items: center; gap: 5px; font-size: 12px; color: var(--soft); text-align: center; }
+.dial { width: 52px; height: 52px; border-radius: 50%; background: #34373d; border: 1px solid #50545c; position: relative; cursor: ns-resize; padding: 0; }
+.dial::after { content: ""; position: absolute; left: 50%; top: 5px; width: 3px; height: 14px; margin-left: -1.5px; background: #fff; border-radius: 2px; transform-origin: 1.5px 20px; transform: rotate(var(--a, 0deg)); }
+.btns { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.btn, .plain { background: #34373d; color: var(--text); border: 1px solid #50545c; border-radius: 7px; font: inherit; font-size: 13px; padding: 8px 12px; cursor: pointer; }
+.btn small { color: var(--soft); margin-left: 5px; }
+.btn.on { background: #6b7079; }
+.dial:focus-visible, .btn:focus-visible, .plain:focus-visible, #start:focus-visible { outline: 2px solid #85B7EB; outline-offset: 2px; }
+#keys { position: relative; height: 124px; }
+.key { position: absolute; border: 1px solid #111; border-radius: 0 0 5px 5px; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 7px; font-size: 13px; cursor: pointer; }
+.key.w { background: #ecedef; color: #444; top: 0; bottom: 0; }
+.key.b { background: #26282c; color: #ddd; top: 0; height: 60%; z-index: 1; }
+.key.on { background: #FAC775; color: #222; }
+#help { color: var(--soft); columns: 2 320px; column-gap: 32px; padding: 0; margin: 0; list-style: none; }
+#help li { break-inside: avoid; margin-bottom: 7px; }
+#help b { color: var(--text); font-weight: 600; }
+#song { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; color: var(--soft); }
+@media (max-width: 560px) { #panel { padding: 10px; } .dial { width: 44px; height: 44px; } .dial::after { transform-origin: 1.5px 16px; } .key { font-size: 0; } }
+</style>
+</head>
+<body>
+<main>
+<div id="panel">
+  <div id="top">
+    <div class="col" id="left"></div>
+    <div id="shot"><canvas id="cv" width="240" height="240" role="img" aria-label="The instrument's screen"></canvas><button id="start">Click to start</button></div>
+    <div class="col" id="right"></div>
+  </div>
+  <div class="knobs" id="k4"></div>
+  <div class="btns" id="btns"></div>
+  <div id="keys"></div>
+</div>
+<div id="song"><button class="plain" id="demo">Load the demo song</button><button class="plain" id="new">Start a new song</button><span id="note" aria-live="polite">Your song is saved in this browser.</span></div>
+<ul id="help">
+  <li><b>Up and down</b> move between scenes. Down from the last one asks about a new scene: Shift (SEL) copies, Delete (SEQ) starts empty, up cancels.</li>
+  <li><b>Left and right</b> step through the notes of a clip, then go on to the next doodad. Hold the key, or spin the ALGORITHM knob, to skip the notes.</li>
+  <li><b>With a note highlighted</b> the four knobs set its pitch, start, length and loudness. Delete (SEQ) removes it.</li>
+  <li><b>Tap Shift</b> (SEL) to open the doodad: its sounds and all its knobs. Up and down change the page of knobs. Delete (SEQ) twice removes the doodad. <b>1</b> (GLO) switches between its faceplate and its character.</li>
+  <li><b>Right from the last doodad</b> opens the chooser. Play the keys to try one, Shift (SEL) to add it, Tab (HOME) to cancel.</li>
+  <li><b>Enter</b> (REC) counts four beats, then records and loops. Press it again to stop recording and keep looping.</li>
+  <li><b>Space</b> (PLAY) loops the scene in view. On the HOME page it plays from there to the end of the song. Press it again to stop.</li>
+  <li><b>Up or down while playing</b> picks the scene that comes next.</li>
+  <li><b>Tab</b> (HOME) shows the whole song. Going in or out while playing switches between looping the scene and playing the song. There the knobs set the scene's title, its repeats and the tempo, and KNOB 4 moves the scene up or down the song.</li>
+  <li><b>0</b> (SAVE) copies one clip. Press it on the clip, move to another scene or doodad, and press it again. It replaces what was there. Delete (SEQ) cancels.</li>
+  <li><b>Backquote</b> (EDIT) sets this clip's length, the recording's timing and the doodad's level.</li>
+  <li><b>Backspace</b> (ARP) undoes the last recording, note change, copy or removal. Press it again to redo.</li>
+  <li><b>Hold Shift</b> (SEL) while you play for louder notes. On Squelcher they are accents.</li>
+  <li><b>Knobs:</b> scroll over one, or drag it up and down. <b>- and =</b> change the sound. <b>[ and ]</b> change the octave.</li>
+</ul>
+</main>
+<script>
+const WASM = "@@WASM@@", WORKLET = @@WORKLET@@;
+const $ = (i) => document.getElementById(i), KEEP = "doodads.song";
+let port = null;
+const send = (m) => port && port.postMessage(m);
+const un64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+const to64 = (b) => { let s = ""; for (let i = 0; i < b.length; i += 4096) s += String.fromCharCode(...b.subarray(i, i + 4096)); return btoa(s); };
+
+const cx = $("cv").getContext("2d"), img = cx.createImageData(240, 240), out = new Uint32Array(img.data.buffer);
+const rgb = new Uint32Array(65536);
+for (let c = 0; c < 65536; c++) {
+  const r = c >> 11, g = c >> 5 & 63, b = c & 31;
+  rgb[c] = 0xFF000000 | (b << 3 | b >> 2) << 16 | (g << 2 | g >> 4) << 8 | (r << 3 | r >> 2);
+}
+let shown = null;
+function paint() {
+  if (shown) { for (let i = 0; i < 57600; i++) out[i] = rgb[shown[i]]; cx.putImageData(img, 0, 0); shown = null; }
+  requestAnimationFrame(paint);
+}
+
+let starting = false;
+async function start() {
+  if (starting) return;
+  if (!window.isSecureContext) { $("start").textContent = "This browser only plays sound from a web address. Run ./build.sh play instead."; return; }
+  starting = true;
+  try {
+    const ac = new AudioContext({ sampleRate: 44100, latencyHint: "interactive" });
+    const url = URL.createObjectURL(new Blob([WORKLET], { type: "text/javascript" }));
+    await ac.audioWorklet.addModule(url);
+    let song = null;
+    try { const s = localStorage.getItem(KEEP); if (s) song = un64(s); if (song && song.length === 16612) localStorage.setItem(KEEP + ".first", s); /* the first layout: kept as it was */ } catch {}
+    const node = new AudioWorkletNode(ac, "doodads", { numberOfInputs: 0, outputChannelCount: [2], processorOptions: { wasm: un64(WASM), song } });
+    node.onprocessorerror = () => { $("note").textContent = "The sound engine stopped. Reload the page to start it again."; };
+    node.port.onmessage = ({ data: m }) => {
+      if (m.px) shown = m.px;
+      if (m.song) try { localStorage.setItem(KEEP, to64(m.song)); } catch { $("note").textContent = "This browser would not save the song."; }
+    };
+    node.connect(ac.destination);
+    port = node.port;
+    await ac.resume();
+    $("start").remove();
+    paint();
+  } catch (e) {
+    starting = false;
+    $("start").textContent = "Could not start: " + e.message;
+  }
+}
+$("start").onclick = start;
+
+/* knobs: scroll, drag, or the arrow keys when one has the focus */
+const dial = (box, title, turn) => {
+  const w = document.createElement("div"), d = document.createElement("button");
+  w.className = "knob"; d.className = "dial"; d.setAttribute("aria-label", title); w.append(d, title); $(box).append(w);
+  let a = 0, acc = 0, y = null;
+  const step = (n) => { if (n) { a += n * 14; d.style.setProperty("--a", a + "deg"); turn(n); } };
+  const move = (v, per) => { acc += v; const n = Math.trunc(acc / per); acc -= n * per; step(n); };
+  d.addEventListener("wheel", (e) => { e.preventDefault(); move(-e.deltaY, 24); }, { passive: false });
+  d.onpointerdown = (e) => { y = e.clientY; d.setPointerCapture(e.pointerId); };
+  d.onpointermove = (e) => { if (y !== null) { move(y - e.clientY, 7); y = e.clientY; } };
+  d.onpointerup = d.onpointercancel = () => { y = null; };
+  d.onkeydown = (e) => { const n = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[e.key]; if (n) { e.preventDefault(); e.stopPropagation(); step(n); } };
+};
+const enc = (i) => (n) => send({ k: "enc", i, n });
+let master = 0.8;
+dial("left", "SELECT: scene", enc(0)); dial("left", "ALGORITHM: doodad", enc(1));
+dial("right", "PRESET: sound", enc(2));
+dial("right", "MASTER: volume", (n) => { master = Math.min(1.25, Math.max(0, master + n * 0.05)); send({ k: "master", v: master }); });
+for (let i = 0; i < 4; i++) dial("k4", "KNOB " + (i + 1), enc(3 + i));
+
+/* buttons, in the firmware's numbers */
+const BTN = [["HOME", 6, "tab"], ["EDIT", 4, "`"], ["SEL", 1, "shift"], ["SAVE", 7, "0"], ["SEQ", 9, "del"], ["ENV", 2, "7"], ["LFO", 3, "8"], ["FX", 0, "9"], ["GLO", 5, "1"], ["ARP", 8, "backspace"], ["PLAY", 10, "space"], ["REC", 11, "enter"], ["OCT -", 12, "["], ["OCT +", 13, "]"]];
+const btnEl = {}, hold = new Map();
+const press = (i, on) => { btnEl[i].classList.toggle("on", on); send({ k: "button", i, on }); };
+for (const [t, i, key] of BTN) {
+  const b = btnEl[i] = document.createElement("button");
+  b.className = "btn"; b.innerHTML = t + "<small>" + key + "</small>"; $("btns").append(b);
+  b.onpointerdown = (e) => { b.setPointerCapture(e.pointerId); press(i, true); };
+  b.onpointerup = b.onpointercancel = () => press(i, false);
+  b.onclick = (e) => { if (e.detail === 0) { press(i, true); press(i, false); } };
+}
+
+/* the keys, F3 to G5 */
+const TYPE = ["KeyZ", "KeyS", "KeyX", "KeyD", "KeyC", "KeyF", "KeyV", "KeyB", "KeyH", "KeyN", "KeyJ", "KeyM", "Comma", "KeyL", "Period", "Semicolon", "Slash", "Quote", "KeyQ", "KeyW", "Digit3", "KeyE", "Digit4", "KeyR", "KeyT", "Digit6", "KeyY"];
+const FACE = "zsxdcfvbhnjm,l.;/'qw3e4rt6y", BLACK = new Set([1, 3, 5, 8, 10, 13, 15, 17, 20, 22, 25]);
+const keyEl = [], who = Array.from({ length: 27 }, () => new Set());
+const note = (k, on, by) => {
+  const s = who[k], was = s.size > 0;
+  on ? s.add(by) : s.delete(by);
+  if (was !== s.size > 0) { keyEl[k].classList.toggle("on", !was); send({ k: "key", i: k, on: !was }); }
+};
+for (let k = 0, w = 0; k < 27; k++) {
+  const d = keyEl[k] = document.createElement("div"), u = 100 / 16;
+  d.className = "key " + (BLACK.has(k) ? "b" : "w"); d.textContent = FACE[k];
+  if (BLACK.has(k)) { d.style.left = (w * u - u * 0.31) + "%"; d.style.width = u * 0.62 + "%"; }
+  else { d.style.left = w * u + "%"; d.style.width = u + "%"; w++; }
+  $("keys").append(d);
+}
+const under = new Map();
+const slide = (e) => {
+  const el = document.elementFromPoint(e.clientX, e.clientY), k = keyEl.indexOf(el), was = under.get(e.pointerId);
+  if (k === was) return;
+  if (was >= 0) note(was, false, e.pointerId);
+  if (k >= 0) note(k, true, e.pointerId);
+  under.set(e.pointerId, k);
+};
+$("keys").onpointerdown = (e) => { e.preventDefault(); $("keys").setPointerCapture(e.pointerId); slide(e); };
+$("keys").onpointermove = (e) => { if (under.has(e.pointerId)) slide(e); };
+$("keys").onpointerup = $("keys").onpointercancel = (e) => { const k = under.get(e.pointerId); if (k >= 0) note(k, false, e.pointerId); under.delete(e.pointerId); };
+
+const KB = { Digit0: 7, Digit1: 5, Digit7: 2, Digit8: 3, Digit9: 0, Tab: 6, Backquote: 4, ShiftLeft: 1, ShiftRight: 1, Delete: 9, Backspace: 8, Space: 10, Enter: 11, BracketLeft: 12, BracketRight: 13 };
+const TURN = { ArrowLeft: [1, -1], ArrowRight: [1, 1], ArrowUp: [0, -1], ArrowDown: [0, 1], Minus: [2, -1], Equal: [2, 1] };
+addEventListener("keydown", (e) => {
+  if (e.metaKey || e.ctrlKey || e.altKey || !port) return;
+  const k = TYPE.indexOf(e.code);
+  if (k < 0 && !(e.code in KB) && !(e.code in TURN)) return;
+  /* Tab, Space and Enter keep their usual jobs while a control outside the instrument has the focus */
+  if (["Tab", "Space", "Enter"].includes(e.code) && document.activeElement.classList.contains("plain")) return;
+  e.preventDefault();
+  if (e.repeat && !(e.code in TURN)) return;
+  if (k >= 0) note(k, true, e.code);
+  else if (e.code in TURN) enc(TURN[e.code][0])(TURN[e.code][1]);
+  else if (!hold.has(e.code)) { hold.set(e.code, KB[e.code]); press(KB[e.code], true); }
+});
+const up = (code) => {
+  const k = TYPE.indexOf(code);
+  if (k >= 0) note(k, false, code);
+  else if (hold.has(code)) { press(hold.get(code), false); hold.delete(code); }
+};
+addEventListener("keyup", (e) => up(e.code));
+addEventListener("blur", () => { TYPE.forEach(up); [...hold.keys()].forEach(up); });
+
+/* both of these replace the song, so they ask once more first */
+for (const [id, k] of [["demo", "demo"], ["new", "new"]]) {
+  const b = $(id), face = b.textContent;
+  let sure = 0;
+  b.onclick = async () => {
+    if (!sure) { b.textContent = "This replaces your song. Click again"; sure = setTimeout(() => { sure = 0; b.textContent = face; }, 4000); return; }
+    clearTimeout(sure); sure = 0; b.textContent = face; b.blur();
+    if (!port) await start();
+    send({ k });
+  };
+}
+</script>
+</body>
+</html>
