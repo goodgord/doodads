@@ -23,6 +23,6 @@ void app_render(float *l, float *r, uint32_t n);
 /* what is in view, for tests and the page */
 typedef struct { int trk, scene, page, oct; } view_t;
 extern view_t app_view;
-enum { PG_CLIP, PG_EDIT, PG_MAP, PG_PANEL, PG_PICK, PG_SONGS };   /* a clip, a clip with the sound's main knobs, the whole song, the doodad, the chooser, the shelf */
+enum { PG_CLIP, PG_EDIT, PG_MAP, PG_PANEL, PG_PICK, PG_SONGS, PG_MIX };   /* a clip, a clip with the sound's main knobs, the whole song, the doodad, the chooser, the shelf, the mixer */
 uint32_t app_changes(void);                                /* goes up when the song changes. A second later it is written to its place */
 #endif

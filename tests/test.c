@@ -39,7 +39,7 @@ static void tap(int b) { app_button(b, 1); app_button(b, 0); }
 static void idle(int ms) { while (ms > 0) app_frame(17), ms -= 17; }
 static void go(int t)                                      /* to a doodad, by flicks */
 {
-    while (app_view.trk != t) idle(300), app_enc(EN_ALGO, app_view.trk < t ? 4 : -4);
+    while (app_view.trk != t) idle(300), app_enc(EN_ALGO, (app_view.page == PG_CLIP ? 4 : 1) * (app_view.trk < t ? 1 : -1));
     idle(300);
 }
 static void step(int role, int n) { for (int i = 0; i < abs(n); i++) idle(300), app_enc(role, n > 0 ? 1 : -1); }
@@ -450,6 +450,55 @@ static void t_length(void)
     app_enc(EN_K1, 4);
     CHECK(app_song.nnote == NNOTE && app_song.scene[0].bars[1] == 5 && song_valid(&app_song), "a full song gets longer without the repeat");
 }
+static double side(const float *x, int n) { double s = 0; for (int i = 0; i < n; i++) s += (double)x[i] * x[i]; return sqrt(s / n); }
+static void t_mixer(void)
+{
+    boot(), tap(B_HOME), tap(B_EDIT);
+    CHECK(app_view.page == PG_MIX, "EDIT on the song page opens the mixer");
+    tap(B_EDIT);
+    CHECK(app_view.page == PG_MAP, "and closes it");
+    tap(B_EDIT), go(2), app_enc(EN_K1, -5), app_enc(EN_K2, 4), app_enc(EN_K3, 6), app_enc(EN_K4, 200);
+    dood_t *d = &app_song.dood[2];
+    CHECK(d->level == 85 && dood_pan(d) == 12 && d->knob[20] == sound_mix(2, 2) && sound_mix(2, 3) == 127, "the knobs set level, pan, echo and reverb");
+    app_enc(EN_K2, -5);
+    CHECK(dood_pan(d) == 0, "the pan stops in the middle on the way past");
+    app_enc(EN_K2, -99);
+    CHECK(dood_pan(d) == -64, "and at the left");
+    tap(B_SEL);
+    CHECK(d->mix & 128 && dood_pan(d) == -64 && !sound_audible(2) && sound_audible(1) && d->level == 85 && app_view.page == PG_MIX, "SEL mutes, and the level stays");
+    app_enc(EN_PRESET, 1);
+    CHECK(d->mix & 128 && dood_pan(d) == -64 && d->level == 85, "another sound keeps the mute, pan and level");
+    tap(B_SEL), tap(B_SEQ), go(1);
+    CHECK(sound_audible(2) && !sound_audible(1) && !(app_song.dood[1].mix & 128), "SEQ solos it");
+    tap(B_SEQ);
+    CHECK(sound_audible(2) && sound_audible(1) && !sound_audible(0), "and another with it");
+    tap(B_SEL);
+    CHECK(!sound_audible(1), "a mute counts for more than a solo");
+    tap(B_HOME);
+    CHECK(app_view.page == PG_MAP, "HOME goes to the song page");
+    app_song_changed();
+    CHECK(sound_audible(2) && !sound_audible(1), "opening a song keeps mutes, not solos");
+}
+static void t_heard(int ty, int end)                       /* what the mixer does to the sound */
+{
+    for (; ty < end; ty++) {
+        double on, off, l, r;
+        const int k = ty == D_THUMPER ? 0 : 7;
+        boot(), dood_init(&app_song.dood[1], ty), app_song.scene[0].bars[1] = 1, app_song.scene[0].repeats = 16;
+        for (int i = 0; i < 4; i++) song_add(&app_song, 0, 1, i * 96, 90, ty == D_THUMPER ? k : 55, 110);
+        app_song_changed(), go(1), tap(B_HOME), tap(B_EDIT), app_enc(EN_K3, 99), app_enc(EN_K4, 99);
+        player_loop(0, 0), on = run(2), tap(B_SEL), run(3), off = run(0.5);
+        CHECK(on > 0.01 && off < on * 0.03, "%s muted is silent, its echo and reverb too: %.4f, %.4f", DOODAD[ty].title, on, off);
+        tap(B_SEL), run(0.5);
+        CHECK(run(1) > on * 0.2, "%s comes back", DOODAD[ty].title);
+        app_enc(EN_K3, -99), app_enc(EN_K4, -99), app_enc(EN_K2, -99), run(3), run(1), l = side(L, 44100), r = side(R, 44100);
+        CHECK(l > r * 2, "%s to the left: %.4f %.4f", DOODAD[ty].title, l, r);
+        app_enc(EN_K2, 99), app_enc(EN_K2, 99), run(3), run(1), l = side(L, 44100), r = side(R, 44100);
+        CHECK(r > l * 2, "%s to the right: %.4f %.4f", DOODAD[ty].title, l, r);
+        go(0), tap(B_SEQ), run(3), off = run(0.5);
+        CHECK(pl.on && off < on * 0.03, "%s is silent when another is soloed: %.4f", DOODAD[ty].title, off);
+    }
+}
 static void t_play(void)
 {
     boot();
@@ -542,6 +591,10 @@ int main(int argc, char **argv)
 {
     int all = argc < 2;
     if (all || !strcmp(argv[1], "logic")) t_song(), t_record(), t_scenes(), t_notes(), t_copy(), t_move(), t_faces(), t_doodads(), t_old(), t_shelf(), t_length(), t_play(), t_save();
+    if (all || !strcmp(argv[1], "mixer")) t_mixer();
+    if (all || !strcmp(argv[1], "heard1")) t_heard(0, 3);
+    if (all || !strcmp(argv[1], "heard2")) t_heard(3, 6);
+    if (all || !strcmp(argv[1], "heard3")) t_heard(6, NTYPE);
     if (all || !strcmp(argv[1], "sound")) t_sound();
     if (all || !strcmp(argv[1], "demo")) {
         boot(), app_add_demo(), idle(1500);
@@ -565,6 +618,8 @@ int main(int argc, char **argv)
             boot(), song_demo(&app_song);
             while (app_song.ndood < n) dood_init(&app_song.dood[app_song.ndood], app_song.ndood), song_add_dood(&app_song);
             app_song_changed(), go(3), tap(B_HOME), shot(n == 5 ? "build/m5.ppm" : "build/m8.ppm");
+            tap(B_EDIT), tap(B_SEL), go(1), app_enc(EN_K1, -12), app_enc(EN_K2, -9), sound_hit[0] = 2, sound_hit[2] = 1.5f, shot(n == 5 ? "build/x5.ppm" : "build/x8.ppm");
+            tap(B_SEQ), shot(n == 5 ? "build/y5.ppm" : "build/y8.ppm"), tap(B_EDIT), shot(n == 5 ? "build/z5.ppm" : "build/z8.ppm");
             tap(B_SAVE), step(EN_ALGO, 1), step(EN_SELECT, 1), shot(n == 5 ? "build/n5.ppm" : "build/n8.ppm");
         }
         for (int ty = 0; ty < NTYPE; ty++) {

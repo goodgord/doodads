@@ -10,7 +10,12 @@ void sound_init(song_t *s);
 void sound_load(int t);                                    /* the song's preset, knobs and level for this doodad */
 void sound_drop(int t);                                    /* it plays no more, and gives back its kit */
 int sound_room(int type);                                  /* 1: the song may have another of these */
-void sound_level(int t);
+void sound_level(int t);                                   /* after its level, pan or mute changed in the song */
+/* the mixer: k is 0 level, 1 pan (its middle is 64), 2 echo, 3 reverb */
+int sound_mix(int t, int k);
+void sound_mix_turn(int t, int k, int by);
+extern uint8_t sound_solo;                                 /* a bit for each doodad soloed. Not kept in the song */
+int sound_audible(int t);                                  /* not muted, and no other is soloed alone */
 int sound_presets(int type);
 const char *sound_preset_title(int type, int k);
 /* its knobs, in pages of four: a page it does not have has no title */

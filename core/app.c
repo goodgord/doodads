@@ -23,6 +23,7 @@ static uint32_t tick_left;                                 /* sample time to the
 static uint32_t left;                                      /* samples of the last block not given out yet */
 static int ghost, ghost_src;                               /* the empty place below the last scene is in view; what SEL copies */
 static int pg_row, pick;                                   /* the doodad screen's page of knobs; the chooser's choice */
+#define TI(tr) DOODAD[S->dood[tr].type]
 static uint32_t remove_ms;                                 /* SEQ pressed once on the doodad screen: until when a second counts */
 static struct { uint8_t on, pitch; uint16_t at; } nt;      /* the highlighted note in the clip in view */
 static uint32_t nt_edit_ms, move_ms;                       /* the last turn of a run that one undo takes back, 0 none */
@@ -98,6 +99,7 @@ static void undo(void)
         memcpy(un.dood, S->dood, sizeof un.dood);
     else {
         player_stop();
+        sound_solo = 0;
         for (int t = 0; t < S->ndood; t++)
             sound_drop(t);
         swap(S->dood, un.dood, sizeof un.dood);
@@ -492,6 +494,7 @@ static void remove_doodad(void)
     for (int i = 0; i < S->ndood; i++)
         sound_drop(i);
     song_remove_dood(S, t);
+    sound_solo = 0;
     for (int i = t; i + 1 < MAXD; i++)
         oct[i] = oct[i + 1];
     for (int i = 0; i < S->ndood; i++)
@@ -508,7 +511,7 @@ static void remove_doodad(void)
 static void loop_or_song(void)
 {
     if (pl.on && V.page != PG_SONGS)
-        pl.loop = pl.rec || V.page != PG_MAP;
+        pl.loop = pl.rec || (V.page != PG_MAP && V.page != PG_MIX);
 }
 static void open_page(const char *title)
 {
@@ -524,13 +527,23 @@ static void open_page(const char *title)
     }
     say("This doodad has no ", title);
 }
+static void all_levels(void)                               /* a mute or a solo changes what is heard of the others */
+{
+    for (int t = 0; t < S->ndood; t++)
+        sound_level(t);
+}
 static void release(int b)
 {
     int quick = now_ms - press_ms[b] <= 350;
     if ((b == B_HOME || b == B_EDIT) && opened[b] && !quick)
-        V.page = PG_CLIP;                                  /* a page held open closes; a tap leaves it open */
+        V.page = V.page == PG_MIX ? PG_MAP : PG_CLIP;      /* a page held open closes; a tap leaves it open */
     if (b == B_SEL && quick && !sel_used) {                /* a tap, not held for a loud note */
-        if (V.page == PG_CLIP)
+        if (V.page == PG_MIX) {
+            S->dood[V.trk].mix ^= 128;
+            all_levels();
+            changes++;
+            say(TI(V.trk).title, S->dood[V.trk].mix & 128 ? " is muted" : " is on");
+        } else if (V.page == PG_CLIP)
             V.page = PG_PANEL;
         else if (V.page == PG_PANEL)
             V.page = PG_CLIP;
@@ -565,6 +578,12 @@ void app_button(int b, int down)
     switch (b) {
     case B_HOME:
     case B_EDIT: {
+        if (b == B_EDIT && (V.page == PG_MAP || V.page == PG_MIX)) {      /* the song page's other half */
+            opened[b] = V.page == PG_MAP;
+            V.page = opened[b] ? PG_MIX : PG_MAP;
+            carry.on = 0;
+            break;
+        }
         int p = b == B_HOME ? PG_MAP : PG_EDIT;
         if (V.page == PG_PICK) {
             opened[b] = 0;
@@ -574,7 +593,7 @@ void app_button(int b, int down)
         opened[b] = V.page != p && !(b == B_HOME && V.page == PG_PANEL);
         if (p == PG_MAP && opened[b] && !told) {
             told = 1;
-            say("GLO shows all your songs", "");
+            say("EDIT: mixer    GLO: all songs", "");
         }
         V.page = opened[b] ? p : PG_CLIP;
         nt.on = 0;
@@ -585,7 +604,7 @@ void app_button(int b, int down)
     case B_PLAY:
         if (pl.on)
             player_stop();
-        else if (V.page == PG_MAP) {
+        else if (V.page == PG_MAP || V.page == PG_MIX) {
             player_song(V.scene);
             say("Playing the song", "");
         } else {
@@ -599,7 +618,7 @@ void app_button(int b, int down)
         nt.on = 0;
         if (pl.on && pl.rec) {
             player_rec(0);
-            say(V.page == PG_MAP ? "Recording off" : "Recording off, still looping", "");
+            say(V.page == PG_MAP || V.page == PG_MIX ? "Recording off" : "Recording off, still looping", "");
         } else {
             remember();
             if (pl.on)
@@ -649,6 +668,10 @@ void app_button(int b, int down)
             else
                 nt.on = 0;
             say("Note removed", "");
+        } else if (V.page == PG_MIX) {
+            sound_solo ^= (uint8_t)(1 << V.trk);
+            all_levels();
+            say(sound_solo >> V.trk & 1 ? "Solo: " : "Solo off: ", TI(V.trk).title);
         } else if (V.page == PG_EDIT || V.page == PG_CLIP) {
             int n;
             song_clip(S, V.scene, V.trk, &n);
@@ -680,7 +703,7 @@ void app_button(int b, int down)
         }
         break;
     case B_SAVE:
-        if (V.page != PG_PICK && V.page != PG_PANEL)
+        if (V.page != PG_PICK && V.page != PG_PANEL && V.page != PG_MIX)
             carry_clip();
         break;
     case B_GLO:
@@ -851,10 +874,11 @@ void app_enc(int role, int n)
     else if (role == EN_PRESET) {
         int t = pl.trk;
         dood_t *d = &S->dood[t];
-        int p = lim(d->preset + n, 0, sound_presets(d->type) - 1), lv = d->level;
+        int p = lim(d->preset + n, 0, sound_presets(d->type) - 1), lv = d->level, mix = d->mix;
         dood_init(d, d->type);
         d->preset = (uint8_t)p;
         d->level = (uint8_t)lv;
+        d->mix = (uint8_t)mix;
         sound_load(t);
         if (t < S->ndood)
             changes++;
@@ -878,7 +902,9 @@ void app_enc(int role, int n)
             return;
         }
         changes++;
-        if (V.page == PG_EDIT)
+        if (V.page == PG_MIX)
+            sound_mix_turn(V.trk, k, n);
+        else if (V.page == PG_EDIT)
             sound_turn(V.trk, 0, k, n);
         else if (V.page == PG_PANEL)
             sound_turn(V.trk, pg_row, k, n);
@@ -901,6 +927,10 @@ void app_enc(int role, int n)
         }
     }
 }
+static void say_silent(int t)
+{
+    say(S->dood[t].mix & 128 ? "Muted in the mixer" : "Another doodad is soloed", "");
+}
 /* the keys: a white key's place for the kit's eleven sounds; else notes from F3 */
 static int drum_of(int k)
 {
@@ -920,6 +950,10 @@ void app_key(int k, int down)
     if (p < 0 || p > 127)
         return;
     player_key(k, 1, p, vel);
+    if (!sound_audible(pl.trk)) {
+        say_silent(pl.trk);
+        return;
+    }
     if (kit) {
         sound_drum_sel = (uint8_t)p;
         if (V.page == PG_CLIP || V.page == PG_EDIT)
@@ -1060,7 +1094,6 @@ static void roll(int sc, int tr, int x, int y, int w, int h, int main)
     clip(sx0, sy0, sx1, sy1);
 }
 
-#define TI(tr) DOODAD[S->dood[tr].type]
 enum { PX = 26, PY = 38, PW = 188, PH = 136, SX = 192, SY_ = 140 };
 static void chip(int x, int y, const char *s, uint16_t c)
 {
@@ -1158,7 +1191,9 @@ static void draw_map(void)
         for (const char *q = TI(tr).title; q[n] && n < (S->ndood > 4 ? w / 6 : 7); n++)   /* (the highlighted one is given in full above) */
             t[n] = q[n];
         t[n] = 0;
-        centre(60 + tr * pitch + w / 2, 18, t, TI(tr).rgb);
+        centre(60 + tr * pitch + w / 2, 18, t, sound_audible(tr) ? TI(tr).rgb : DIM);
+        if (!sound_audible(tr))
+            rect(60 + tr * pitch + w / 2 - n * 3, 24, n * 6, 1, GREY);
     }
     for (int i = 0; i < 5 && top + i < S->nscene; i++) {
         int sc = top + i, y = 32 + i * 32;
@@ -1345,7 +1380,7 @@ static void draw_panel(void)
 #define PLATE 152
 #define NTHUMB 4
 static uint16_t thumb[NTHUMB][PLATE * PLATE];
-static uint8_t wood;                                       /* 1: thumb holds the shelf's wood instead */
+static uint32_t wood;                                      /* not 0: thumb holds the shelf's wood (1) or the mixer's panel instead */
 _Static_assert(sizeof thumb >= 173 * SCR * 2, "the wood fits");
 static int8_t thumb_of[NTHUMB];                            /* the type in each, and 1 more */
 static void shrink(uint16_t *to)                           /* app_fb to PLATE square: each pixel the mean of what it covers */
@@ -1444,7 +1479,7 @@ static void draw_songs(void)
     if (pl.on)
         turn += (float)S->tempo * 0.000006f;
     turn -= turn >= 1.0f ? 1.0f : 0.0f;
-    if (!wood) {                                           /* kept where the chooser keeps its faceplates: only one is in view */
+    if (wood != 1) {                                           /* kept where the chooser keeps its faceplates: only one is in view */
         shelf_back();
         memcpy(thumb, app_fb + 17 * SCR, 173 * SCR * 2);
         memset(thumb_of, 0, sizeof thumb_of);
@@ -1517,6 +1552,61 @@ static void draw_songs(void)
         cell(3, "PLAY", "listen", 0, 0, WHITE);
     }
 }
+static void draw_mix(void)
+{
+    const int n = S->ndood, w = n < 4 ? 60 : SCR / n, x0 = (SCR - n * w) / 2;
+    uint32_t key = 2;
+    char t[24], u[8];
+    for (int i = 0; i < n; i++)
+        key = key * 11 + (uint32_t)S->dood[i].type + 1;
+    if (wood != key) {
+        mixer_back(x0, w, n);
+        for (int i = 0; i < n; i++) {
+            int k = 0;
+            for (const char *q = TI(i).title; q[k] && k < (w - 4) / 6; k++)
+                t[k] = q[k];
+            t[k] = 0;
+            mixer_tape(x0 + i * w, w, t, TI(i).rgb);
+        }
+        memcpy(thumb, app_fb + 17 * SCR, 173 * SCR * 2);
+        memset(thumb_of, 0, sizeof thumb_of);
+        wood = key;
+    } else
+        memcpy(app_fb + 17 * SCR, thumb, 173 * SCR * 2);
+    clip(0, 17, SCR, 190);
+    for (int i = 0; i < n; i++) {
+        const float g = (float)S->dood[i].level * 0.01f, hit = sound_audible(i) ? sound_hit[i] * g : 0.0f;
+        const strip_t q = {(float)S->dood[i].level / 127.0f, (float)sound_mix(i, 1) / 127.0f, hit > 1.0f ? 1.0f : hit,
+                           S->dood[i].mix >> 7, sound_solo >> i & 1, sound_audible(i), i == V.trk, TI(i).rgb};
+        mixer_strip(x0 + i * w, w, &q);
+    }
+    clip(0, 0, SCR, SCR);
+    rect(0, 0, SCR, 17, BACK);
+    playing(5, 4);
+    text(pl.on ? 18 : 4, 0, "Mixer", WHITE, 1);
+    text(236 - len(TI(V.trk).title) * 6, 2, TI(V.trk).title, TI(V.trk).rgb, 0);
+    rect(0, 190, SCR, 50, BACK);
+    if ((int32_t)(msg_until - now_ms) > 0)
+        centre(120, 193, msg, WHITE);
+    else
+        centre(120, 193, "SEL mute    SEQ solo    EDIT song", GREY);
+    rect(0, 205, SCR, 35, C(0x1C, 0x1C, 0x1C));
+    static const char *const MT[4] = {"level", "pan", "echo", "reverb"};
+    for (int k = 0; k < 4; k++) {
+        const int v = sound_mix(V.trk, k);
+        if (k == 1 && v == 64)
+            join(t, "middle", "");
+        else if (k == 1)
+            number(u, v < 64 ? 64 - v : v - 64), join(t, v < 64 ? "L " : "R ", u);
+        else
+            number(t, v);
+        cell(k, MT[k], t, k == 1 ? 0 : v, 127, TI(V.trk).rgb);
+        if (k == 1) {                                      /* from the middle out */
+            const int x = 90 + (v - 64) * 22 / 64;
+            rect(68, 234, 44, 3, DIM), rect(x < 90 ? x : 90, 234, x < 90 ? 90 - x : x - 90, 3, TI(V.trk).rgb), rect(90, 233, 1, 5, WHITE);
+        }
+    }
+}
 void app_frame(uint32_t ms)
 {
     now_ms += ms;
@@ -1543,8 +1633,8 @@ void app_frame(uint32_t ms)
     } else if (changes != kept && (quiet_ms += ms) > 1000)
         keep();
     clip(0, 0, SCR, SCR);
-    if (V.page == PG_PANEL || V.page == PG_PICK || V.page == PG_SONGS) {
-        V.page == PG_PANEL ? draw_panel() : V.page == PG_PICK ? draw_pick() : draw_songs();
+    if (V.page == PG_PANEL || V.page == PG_PICK || V.page == PG_SONGS || V.page == PG_MIX) {
+        V.page == PG_PANEL ? draw_panel() : V.page == PG_MIX ? draw_mix() : V.page == PG_PICK ? draw_pick() : draw_songs();
         return;
     }
     rect(0, 0, SCR, SCR, BACK);
@@ -1568,6 +1658,8 @@ void app_frame(uint32_t ms)
         centre(120, 193, "Copy: SAVE clip SEL scene  SEQ remove", GREY);
     else if (V.page == PG_EDIT)
         centre(120, 193, "SEQ clear clip    ARP undo", GREY);
+    else if (!sound_audible(V.trk))
+        centre(120, 193, S->dood[V.trk].mix & 128 ? "Muted in the mixer" : "Another doodad is soloed", GREY);
     else if (nt_at() >= 0)
         centre(120, 193, "Knobs change it   SEQ removes it", GREY);
     else

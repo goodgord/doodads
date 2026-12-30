@@ -956,3 +956,62 @@ void cassette(const cassette_t *c, int y0, int y1)
     }
     clip(0, top, SCR, bot);
 }
+
+/* ================================================================ the mixer === */
+#define FADE0 180.0f                                       /* a fader's cap at the bottom, and how far it goes up */
+#define FADE 86.0f
+void mixer_back(int x0, int w, int n)
+{
+    sheet(0, 17, 240, 173, 0x34373C, 0x202226, M_PLASTIC);
+    for (int i = 0; i <= n; i++) {
+        const int x = x0 + i * w;
+        rect(x - 1, 17, 1, 173, H(0x141518)), rect(x, 17, 1, 173, H(0x4A4E55));
+    }
+    for (int i = 0; i < n; i++) {
+        const float m = (float)(x0 + i * w) + (float)w * 0.5f, f = m - 3.0f;
+        soft(m, 46.0f, 15.0f, 15.0f, 7.0f, 4.0f, 0.5f);
+        ticks(m, 45.0f, 9.5f, 11.0f, 3, 1.0f, H(0x9EA3AB));
+        for (int k = 0; k <= 10; k++) {                    /* the fader's scale: a long line at the level a doodad starts with */
+            const float y = FADE0 - FADE * (float)k * 0.1f;
+            rect((int)f - 7, (int)y, 4, 1, H(0x6A6E76)), rect((int)f + 4, (int)y, 3, 1, H(0x6A6E76));
+        }
+        rect((int)f - 9, (int)(FADE0 - FADE * 100.0f / 127.0f), 6, 1, WHITE);
+        slab(f, FADE0 - FADE * 0.5f, 4.0f, FADE + 8.0f, 2.0f, H(0x54585F)), slab(f, FADE0 - FADE * 0.5f - 0.5f, 3.0f, FADE + 7.0f, 1.5f, BLK_);
+    }
+}
+void mixer_tape(int x, int w, const char *title, uint16_t rgb)     /* a strip of paper tape with its title */
+{
+    const float m = (float)x + (float)w * 0.5f;
+    soft(m, 27.0f, (float)w - 4.0f, 13.0f, 1.0f, 2.0f, 0.5f);
+    slab(m, 26.0f, (float)w - 3.0f, 14.0f, 1.0f, mix(H(0xF4ECD9), rgb, 0.35f));
+    centre(x + w / 2, 20, title, H(0x26221E));
+}
+static void key_cap(float x, const char *s, uint32_t c, int on)
+{
+    slab(x, 66.0f, 12.0f, 13.0f, 2.0f, BLK_);
+    if (on)
+        glaze(0.25f), slab(x, 65.5f, 16.0f, 17.0f, 4.0f, H(c)), glaze(1.0f);
+    slab(x, 65.5f, 10.5f, 11.5f, 1.5f, on ? H(c) : H(0x5A5E66));
+    centre((int)x, 60, s, on ? BLK_ : H(0xD8DBE0));
+}
+void mixer_strip(int x, int w, const strip_t *q)
+{
+    const float m = (float)x + (float)w * 0.5f, f = m - 3.0f, y = FADE0 - FADE * q->level, a = 0.375f + q->pan * 0.75f;
+    if (q->hot)
+        glaze(0.12f), slab(m, 111.5f, (float)w - 1.0f, 155.0f, 0.5f, WHITE), glaze(1.0f);
+    disc(m, 45.0f, 8.0f, H(0x141416)), disc(m, 44.6f, 6.6f, H(0x34363B));
+    line(m + cosr(a) * 2.0f, 45.0f + sinr(a) * 2.0f, m + cosr(a) * 7.2f, 45.0f + sinr(a) * 7.2f, 2.0f, q->rgb);
+    key_cap(m - 7.0f, "M", 0xFF5A45, q->mute), key_cap(m + 7.0f, "S", 0xFFD23C, q->solo);
+    for (int k = 0; k < 12; k++) {                         /* its lamps, green to red */
+        const int on = q->hit * 12.0f > (float)k + 0.3f;
+        const uint32_t c = k > 10 ? 0xFF4030 : k > 8 ? 0xFFC030 : 0x4CE070;
+        rect((int)m + 7, 176 - k * 7, 4, 5, on ? H(c) : mix(H(c), BLK_, 0.82f));
+    }
+    soft(f + 0.5f, y + 2.0f, 13.0f, 19.0f, 3.0f, 3.0f, 0.55f);
+    slab(f, y, 14.0f, 19.0f, 2.5f, H(0x0E0E10));
+    slab(f, y, 12.5f, 17.5f, 2.0f, q->heard ? H(0xC9CCD2) : H(0x74777D));
+    rect((int)(f - 6.0f), (int)y - 5, 12, 3, q->heard ? H(0xECEEF1) : H(0x868990)), rect((int)(f - 6.0f), (int)y + 3, 12, 3, H(0x8E9198));
+    rect((int)(f - 6.0f), (int)y - 1, 12, 2, q->heard ? q->rgb : BLK_);
+    if (q->hot)
+        rect(x, 17, 2, 173, WHITE), rect(x + w - 3, 17, 2, 173, WHITE), rect(x, 188, w - 1, 2, WHITE), rect(x, 17, w - 1, 2, WHITE);
+}

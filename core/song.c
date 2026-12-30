@@ -17,7 +17,7 @@ void dood_init(dood_t *d, int type)
     d->type = (uint8_t)type;
     d->preset = 0;
     d->level = 100;
-    d->spare = 0;
+    d->mix = 0;
 }
 void song_new(song_t *s)
 {

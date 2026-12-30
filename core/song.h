@@ -23,7 +23,8 @@ typedef struct { uint8_t bars[MAXD], repeats, title; } scene_t;
 /* which instrument a doodad is. Saved by number: a new one goes last */
 enum { D_THUMPER, D_SQUELCHER, D_TINKLER, D_STACKER, D_SWEEPER, D_SWIRLER, D_TWANGER, D_CLANGER, D_CROONER, D_FISTFUL, NTYPE };
 typedef struct {                        /* a knob at 255: as the preset has it */
-    uint8_t type, preset, level, spare;
+    uint8_t type, preset, level;
+    uint8_t mix;                        /* 128: muted. The rest is the pan, -64..63 in seven bits, 0 the middle */
     uint8_t knob[NPAGE * 4];
     uint8_t drum[NDRUM_][8];            /* a kit's own: each sound's four knobs, volume, pan, echo, reverb */
 } dood_t;
@@ -38,6 +39,8 @@ typedef struct {
     uint16_t nnote, made;               /* made: songs in the order they were begun, 0 not yet numbered */
     note_t note[NNOTE];
 } song_t;
+
+static inline int dood_pan(const dood_t *d) { return ((d->mix & 127) ^ 64) - 64; }
 
 void song_new(song_t *s);
 int song_load(song_t *s, const void *from, uint32_t n);           /* saved bytes, this layout or the first; 0: not a song */

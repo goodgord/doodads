@@ -45,5 +45,10 @@ typedef struct { char title[24], about[40]; int colour, blank, hot, deck, on, nd
 void cassette(const cassette_t *c, int y0, int y1);
 void shelf_back(void);
 uint16_t tape_colour(int k);
+/* the mixer: a strip for each doodad */
+typedef struct { float level, pan, hit; int mute, solo, heard, hot; uint16_t rgb; } strip_t;
+void mixer_back(int x0, int w, int n);
+void mixer_tape(int x, int w, const char *title, uint16_t rgb);
+void mixer_strip(int x, int w, const strip_t *q);
 void face_warm(void);                                      /* draws every plate now, where there is memory to keep them */
 #endif

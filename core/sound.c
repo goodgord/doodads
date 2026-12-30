@@ -52,10 +52,10 @@ static uint64_t sy_mem[(SYNTH_BYTES + 7) / 8], dl_mem[NKIT][(DRUMLINE_BYTES + 7)
 #define FX(k) ((fxslot_t *)fx_mem[k])
 #define MS ((master_t *)ms_mem)
 static int8_t unit[MAXD];                                  /* the kit each doodad plays, -1 none */
-static float gl_cur[NKIT], songpos, click_ph, click_a, click_hz;
+static float gl_cur[NKIT], pan_cur[NKIT], songpos, click_ph, click_a, click_hz;
 uint32_t sound_faults;
 float sound_hit[MAXD];
-uint8_t sound_last[MAXD], sound_drum_sel;
+uint8_t sound_last[MAXD], sound_drum_sel, sound_solo;
 
 static int kit_uses_missing(const uint8_t *p)              /* the 909 cymbals need samples this build does not carry */
 {
@@ -166,6 +166,8 @@ static int value(int t, int id)
     int d = at_drum(id);
     if (id == K_TUNE)
         return S->dood[t].knob[0] == 255 ? TUNE0 : S->dood[t].knob[0];
+    if (id == TP_LEVEL)                                    /* (par has 0 while it is muted) */
+        return S->dood[t].level;
     return d >= 0 ? *drum_par(t, sound_drum_sel, d) : par[t][id];
 }
 void sound_drop(int t)
@@ -206,7 +208,7 @@ void sound_load(int t)
             range(t, pg[p].k[k], &lo, &hi);
             par[t][pg[p].k[k]] = (uint8_t)(v < lo ? lo : v > hi ? hi : v);
         }
-    par[t][TP_LEVEL] = d->level;
+    sound_level(t);
     if (d->type != D_THUMPER) {
         if (unit[t] >= 0)
             sound_drop(t);
@@ -227,7 +229,52 @@ void sound_load(int t)
         kit_filter(t);
     }
 }
-void sound_level(int t) { par[t][TP_LEVEL] = S->dood[t].level; }
+int sound_audible(int t)
+{
+    const int all = (1 << S->ndood) - 1;
+    return t >= S->ndood || (!(S->dood[t].mix & 128) && (!(sound_solo & all) || sound_solo >> t & 1));     /* (the chooser's: always) */
+}
+void sound_level(int t)
+{
+    par[t][TP_LEVEL] = sound_audible(t) ? S->dood[t].level : 0;
+    par[t][TP_PAN] = (uint8_t)(64 + dood_pan(&S->dood[t]));
+}
+/* a kit's own echo and reverb, on top of each drum's: where the other doodads keep their fifth page */
+#define KIT_SEND(t, k) S->dood[t].knob[16 + (k)]
+static int send_at(int t, int id)                          /* its place among the knobs */
+{
+    for (int i = 0; i < NPAGE * 4; i++)
+        if (pages(t)[i / 4].title && pages(t)[i / 4].k[i % 4] == id)
+            return i;
+    return -1;
+}
+int sound_mix(int t, int k)
+{
+    if (k < 2)
+        return k ? 64 + dood_pan(&S->dood[t]) : S->dood[t].level;
+    if (S->dood[t].type == D_THUMPER)
+        return KIT_SEND(t, k - 2) < 128 ? KIT_SEND(t, k - 2) : 0;
+    return par[t][k == 2 ? TP_SEND1 : TP_SEND2];
+}
+void sound_mix_turn(int t, int k, int by)
+{
+    const int was = sound_mix(t, k), id = k == 2 ? TP_SEND1 : TP_SEND2;
+    int v = was + by * 3;
+    if (k == 1 && (was - 64) * (v - 64) < 0)               /* it stops in the middle on the way past */
+        v = 64;
+    if (k == 0 && (was - 100) * (v - 100) < 0)             /* and at the level a doodad starts with */
+        v = 100;
+    v = v < 0 ? 0 : v > 127 ? 127 : v;
+    if (k == 0)
+        S->dood[t].level = (uint8_t)v;
+    else if (k == 1)
+        S->dood[t].mix = (uint8_t)((S->dood[t].mix & 128) | ((v - 64) & 127));
+    else if (S->dood[t].type == D_THUMPER)
+        KIT_SEND(t, k - 2) = (uint8_t)v;
+    else if (send_at(t, id) >= 0)
+        S->dood[t].knob[send_at(t, id)] = par[t][id] = (uint8_t)v;
+    sound_level(t);
+}
 int sound_knob(int t, int pg, int k, int *hi)
 {
     int id = pages(t)[pg].k[k], lo;
@@ -256,6 +303,7 @@ void sound_turn(int t, int pg, int k, int by)
         S->dood[t].knob[pg * 4 + k] = (uint8_t)v;
     if (id >= 0)
         par[t][id] = (uint8_t)v;
+    sound_level(t);
     kit_filter(t);
 }
 void sound_knob_title(int t, int pg, int k, char out[20])
@@ -332,7 +380,7 @@ void sound_init(song_t *s)
     synth_kpar = (const uint8_t(*)[NTP])par;
     memset(unit, -1, sizeof unit);
     memset(sound_hit, 0, sizeof sound_hit);
-    sound_drum_sel = 0;
+    sound_drum_sel = sound_solo = 0;
     fx_setup();
     master_init(MS);
     for (int t = 0; t < S->ndood; t++)
@@ -399,21 +447,26 @@ void sound_render(float *ol, float *or, uint32_t n)
     for (int t = 0; t < MAXD; t++) {
         const int u = unit[t];
         const float g = tp_level_gain(par[t][TP_LEVEL]);
-        float c;
+        const float pan = (float)dood_pan(&S->dood[t]) * (1.0f / 63.0f);
+        const float e1 = (float)sound_mix(t, 2) * (0.5f / 127.0f), e2 = (float)sound_mix(t, 3) * (0.5f / 127.0f);
+        float c, p;
         if (u < 0 || !synth_slots_ring(SY, t, drumline_sounding(DL(u)), n))
             continue;
         c = gl_cur[u] < 0.0f ? g : gl_cur[u];
+        p = gl_cur[u] < 0.0f ? pan : pan_cur[u];
         memset(dl, 0, z), memset(dr, 0, z), memset(d1, 0, z), memset(d2, 0, z);
         drumline_render(DL(u), dl, dr, d1, d2, n);
         synth_kit_slots(SY, t, dl, dr, 0, n);
         for (uint32_t i = 0; i < n; i++) {
             c += (g - c) * 0.0022651f;
-            pl_[i] += dl[i] * c;
-            pr_[i] += dr[i] * c;
-            s1[i] += d1[i] * c;
-            s2[i] += d2[i] * c;
+            p += (pan - p) * 0.0022651f;
+            pl_[i] += dl[i] * c * (p > 0.0f ? 1.0f - fm_minf(p, 1.0f) : 1.0f);
+            pr_[i] += dr[i] * c * (p < 0.0f ? 1.0f + fm_maxf(p, -1.0f) : 1.0f);
+            s1[i] += (d1[i] + (dl[i] + dr[i]) * e1) * c;
+            s2[i] += (d2[i] + (dl[i] + dr[i]) * e2) * c;
         }
         gl_cur[u] = c;
+        pan_cur[u] = p;
     }
     synth_render(SY, 0, NVOICE, ml, mr, s1, s2, n);
     fx_process(FX(0), s1, ml, mr, n);
