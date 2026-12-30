@@ -1,0 +1,54 @@
+# a change is kept a second later, and is there after the power goes
+wait 1200
+tap HOME
+wait 200
+turn K3 12
+wait 100
+shot tempo.png
+wait 1500
+power
+wait 1500
+expect songs 1
+expect notes 202
+shot again.png
+# a new song, and a tune recorded into it
+tap GLO
+wait 200
+turn SELECT 5
+tap SEL
+wait 500
+expect songs 2
+expect notes 0
+turn ALGO 1
+tap REC
+wait 2600
+expect recording 1
+tapkey w3
+wait 200
+tapkey w5
+wait 200
+tapkey w7
+wait 400
+tap PLAY
+wait 200
+expect playing 0
+expect notes 3
+wait 1500
+power
+wait 1500
+expect songs 2
+expect notes 3
+# removed, and brought back
+tap GLO
+wait 300
+tap SEQ
+wait 100
+tap SEQ
+wait 1500
+expect songs 1
+tap ARP
+wait 1500
+expect songs 2
+power
+wait 1500
+expect songs 2

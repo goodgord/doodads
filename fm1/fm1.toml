@@ -1,0 +1,29 @@
+# Doodads' build settings for fm1-base (tools/build.py; ./build.sh fm1 runs it)
+name = "doodads"
+id_prefix = "FM-1_73"
+usb_manufacturer = "Doodads"
+usb_product = "Doodads FM-1"
+include = ["../core", "../vendor/loom/app/dsp", "../vendor/loom/app", "../vendor/loom/gen"]
+device_include = ["libc"]
+# built apart from the platform: the sound engines for speed, the rest for size
+o2 = ["bridge.c", "store.c", "../core/*.c", "../vendor/loom/app/dsp/synth.c", "../vendor/loom/app/dsp/drumline.c",
+      "../vendor/loom/app/dsp/digisophie.c", "../vendor/loom/app/dsp/sample.c", "../vendor/loom/app/dsp/fx.c",
+      "../vendor/loom/app/dsp/efx.c", "../vendor/loom/app/dsp/bass303.c", "../vendor/loom/app/dsp/d909.c"]
+os = ["bridge.c", "store.c", "../core/song.c", "../core/write.c", "../core/shelf.c", "../core/player.c", "../core/face.c",
+      "../core/gfx.c", "../core/app.c"]
+o2_cflags = ["-Dapp_render=dd_render", "-Dapp_frame=dd_frame", "-DFM1"]
+gen = ["../tools/gen_font.py {gen}/font.h"]
+words = "words.tsv"
+usb_serial = true
+ble = false
+companion = false
+usb_audio_in = true            # the FM-1's sound can be recorded over USB
+usb_audio_out = false
+ram_layout = "packed"          # one pool of memory: Doodads' largest things need not be placed by hand
+ir_pass = "same_ir.py"        # (stack_check wants one)
+stack_check = true             # the build refuses a program that could run out of stack
+stack_bounds = ["draw=1"]      # (face() calls through a table the check cannot follow, so it supposes draw calls itself)
+font_trim = true
+tagline = "a song writer for the FM-1"
+repo = "https://github.com/goodgord/doodads"
+licence = "GPL-3.0-only"

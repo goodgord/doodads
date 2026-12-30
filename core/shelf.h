@@ -11,11 +11,12 @@
 #define NSECTOR 72                                         /* (of 73: one for the machine's own use) */
 #define SECTORS(n) (((n) + 32 + SECTOR - 1) / SECTOR)      /* n bytes, and up to 32 of the machine's own */
 /* from the machine. There is one place more, NSONG, for the last song removed: it need not outlast a restart */
-const uint8_t *store_look(int slot, uint32_t *n);          /* the bytes there and how many, 0 none */
+int store_size(int slot);                                  /* the bytes there, 0 none */
+const uint8_t *store_look(int slot, uint32_t *n);          /* those bytes, until the store is next used, and how many */
 void store_begin(int slot, uint32_t n);                    /* n bytes follow. What was there stays until store_end, if there is room for both */
 void store_put(const uint8_t *b, int n);
-void store_end(void);
-void store_move(int from, int to);
+int store_end(void);                                       /* 0: they could not be written, and what was there is still there */
+int store_move(int from, int to);                          /* 0: not done */
 void store_remove(int slot);
 
 typedef struct { uint8_t used, word[2], colour, ends, nscene, ndood, type[MAXD]; uint16_t made, secs, tempo; } tape_t;
@@ -26,7 +27,7 @@ int shelf_slot(int i);                                     /* the i-th tape's pl
 int shelf_index(int slot);
 const tape_t *shelf_tape(int slot);
 void shelf_title(int slot, char out[24]);
-int shelf_keep(void);                                      /* writes the song in the deck to its place; 0: no room */
+int shelf_keep(void);                                      /* writes the song in the deck to its place; 0: no room, -1: it could not be written */
 int shelf_room(void);                                      /* sectors free */
 /* these want shelf_keep first if the song in the deck has changed. 0: it could not be done */
 int shelf_open(int slot);

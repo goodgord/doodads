@@ -45,8 +45,8 @@ static void look_at(int slot, const song_t *s)             /* what its tape says
 }
 static int sectors(int slot)
 {
-    uint32_t n;
-    return store_look(slot, &n) ? (int)SECTORS(n) : 0;
+    const int n = store_size(slot);
+    return n ? (int)SECTORS(n) : 0;
 }
 int shelf_room(void)                                       /* (the one removed last gives way to any other) */
 {
@@ -61,7 +61,7 @@ static int read(int slot, song_t *to)
     const uint8_t *b = store_look(slot, &n);
     return b && song_load(to, b, n);
 }
-static int write(int slot, const song_t *s, int left)      /* left: sectors to be free afterwards. 0: no room */
+static int write(int slot, const song_t *s, int left)      /* left: sectors to be free afterwards. 0: no room, -1: it failed */
 {
     const uint32_t n = song_pack(s, 0);
     const int need = (int)SECTORS(n), room = shelf_room();
@@ -69,8 +69,8 @@ static int write(int slot, const song_t *s, int left)      /* left: sectors to b
         return 0;
     if (need > room - sectors(NSONG))
         store_remove(NSONG), gone_slot = -1;
-    store_begin(slot, n), song_pack(s, store_put), store_end();
-    return 1;
+    store_begin(slot, n), song_pack(s, store_put);
+    return store_end() ? 1 : -1;
 }
 static int spare(void)
 {
@@ -207,7 +207,7 @@ int shelf_copy(int slot)
     w0 = other.word[0], w1 = other.word[1], c = other.colour;
     label(&other);
     other.word[0] = w0, other.word[1] = w1, other.colour = c;
-    if (!write(at, &other, SPARE))
+    if (write(at, &other, SPARE) <= 0)
         return 0;
     look_at(at, &other);
     return at + 1;
@@ -225,7 +225,7 @@ int shelf_add(const void *bytes, uint32_t n, int at)
         if (titled)
             other.word[0] = w0, other.word[1] = w1, other.colour = c;
     }
-    if (!write(at, &other, SPARE))
+    if (write(at, &other, SPARE) <= 0)
         return 0;
     look_at(at, &other);
     return at + 1;
@@ -256,7 +256,8 @@ int shelf_unremove(void)
         at = spare();
     if (at < 0 || !read(NSONG, &other))
         return 0;
-    store_move(NSONG, at);
+    if (!store_move(NSONG, at))
+        return 0;
     look_at(at, &other);
     gone_slot = -1;
     return at + 1;

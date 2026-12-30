@@ -140,8 +140,9 @@ void app_song_changed(void)
 /* ---- the shelf ---- */
 static int keep(void)                                      /* 0: there is no room for it. It is tried again */
 {
-    if (changes != kept && !shelf_keep()) {
-        say("No room. Remove a song to save", "");
+    const int k = changes != kept ? shelf_keep() : 1;
+    if (k <= 0) {
+        say(k ? "Could not save. Trying again" : "No room. Remove a song to save", "");
         return 0;
     }
     kept = changes;

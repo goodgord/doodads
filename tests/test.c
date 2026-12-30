@@ -18,14 +18,26 @@ static uint8_t there[NSONG + 1];
 static uint8_t packed[NSONG + 1][SONG_PACKED];
 static uint32_t packed_n[NSONG + 1], put_n;
 static int put_to, wrong_n;
+static int store_bad;                                      /* 1: nothing can be written */
+int store_size(int i) { return (int)packed_n[i]; }
 const uint8_t *store_look(int i, uint32_t *n) { return (*n = packed_n[i]) ? packed[i] : 0; }
-void store_begin(int i, uint32_t n) { put_to = i, put_n = 0, packed_n[i] = n; }
-void store_put(const uint8_t *b, int n) { memcpy(&packed[put_to][put_n], b, (size_t)n), put_n += (uint32_t)n; }
-void store_end(void) { wrong_n += put_n != packed_n[put_to], there[put_to] = 1, wrong_n += !song_load(&store[put_to], packed[put_to], put_n); }
-void store_remove(int i) { there[i] = 0, packed_n[i] = 0; }
-void store_move(int a, int b)
+static uint8_t put_b[SONG_PACKED];
+static uint32_t put_want;
+void store_begin(int i, uint32_t n) { put_to = i, put_n = 0, put_want = n; }
+void store_put(const uint8_t *b, int n) { memcpy(&put_b[put_n], b, (size_t)n), put_n += (uint32_t)n; }
+int store_end(void)
 {
+    if (store_bad) return 0;
+    memcpy(packed[put_to], put_b, put_n), packed_n[put_to] = put_n;
+    wrong_n += put_n != put_want, there[put_to] = 1, wrong_n += !song_load(&store[put_to], packed[put_to], put_n);
+    return 1;
+}
+void store_remove(int i) { there[i] = 0, packed_n[i] = 0; }
+int store_move(int a, int b)
+{
+    if (store_bad) return 0;
     memcpy(packed[b], packed[a], packed_n[a]), packed_n[b] = packed_n[a], store[b] = store[a], there[b] = there[a], store_remove(a);
+    return 1;
 }
 static uint16_t app_fb[SCR * SCR];                         /* the screen */
 void app_show(int x, int y, int w, int h, const uint16_t *px)
@@ -481,6 +493,12 @@ static void t_room(void)                                   /* a store filled by 
     a = app_song, tap(B_SEQ), tap(B_SEQ), idle(1500);
     CHECK(same(&store[was], &a), "until one is removed");
     CHECK(!wrong_n, "every song stored can be read back");
+    boot(), app_add_demo(), idle(1500);
+    const int at = shelf_cur;
+    a = store[at], store_bad = 1, app_song.tempo += 10, app_enc(EN_K3, 1), idle(1500);
+    CHECK(same(&store[at], &a), "a store that fails keeps the song as it was");
+    store_bad = 0, a = app_song, idle(1500);
+    CHECK(same(&store[at], &a), "and it is tried again");
 }
 /* ---- the part writer ---- */
 static int in_key(const song_t *s, int sc, int tr)         /* every note in the key and inside the clip */

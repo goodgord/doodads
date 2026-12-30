@@ -168,15 +168,22 @@ uint32_t song_pack(const song_t *s, void (*put)(const uint8_t *, int))
     }
     return n;
 }
-static int unpack(song_t *s, const uint8_t *b, uint32_t n)
+int song_whole(const void *from, uint32_t n)
 {
-    in_t in = {b + 8, b + n - 4, 0}, *i = &in;
+    const uint8_t *b = from;
     uint32_t sum = 2166136261u;
-    if (n < 24 || (b[4] | b[5] << 8 | b[6] << 16 | (uint32_t)b[7] << 24) != n)
+    if (n < 24 || memcmp(b, "DOD4", 4) || (b[4] | b[5] << 8 | b[6] << 16 | (uint32_t)b[7] << 24) != n)
         return 0;
     for (uint32_t k = 0; k < n - 4; k++)
         sum = add(sum, b[k]);
     if (sum != (b[n - 4] | b[n - 3] << 8 | b[n - 2] << 16 | (uint32_t)b[n - 1] << 24))
+        return 0;
+    return 1;
+}
+static int unpack(song_t *s, const uint8_t *b, uint32_t n)
+{
+    in_t in = {b + 8, b + n - 4, 0}, *i = &in;
+    if (!song_whole(b, n))
         return 0;
     song_new(s);
     s->tempo = (uint16_t)r16(i), s->made = (uint16_t)r16(i), s->nscene = (uint8_t)r8(i), s->quant = (uint8_t)r8(i), s->ndood = (uint8_t)r8(i);

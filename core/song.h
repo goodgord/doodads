@@ -53,6 +53,7 @@ typedef struct {
 static inline int dood_pan(const dood_t *d) { return ((d->mix & 127) ^ 64) - 64; }
 
 void song_new(song_t *s);
+int song_whole(const void *from, uint32_t n);              /* 1: n bytes of a packed song, undamaged */
 int song_load(song_t *s, const void *from, uint32_t n);           /* stored bytes, packed or from an older version; 0: not a whole song */
 uint32_t song_size(uint32_t w0, uint32_t w1);                     /* how many bytes a stored song has, from its first eight: 0 not a song */
 uint32_t song_pack(const song_t *s, void (*put)(const uint8_t *, int));   /* what is in use, given to put a piece at a time; put 0: only counted. The bytes */

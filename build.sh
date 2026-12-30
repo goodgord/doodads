@@ -3,6 +3,8 @@
 #   ./build.sh test    build for this computer and run the tests
 #   ./build.sh web     build the browser version: dist/doodads.html, one file
 #   ./build.sh play    serve it on this computer only, at http://localhost:8137/doodads.html
+#   ./build.sh fm1     build for the FM-1 (README.md says what it needs)
+#   ./build.sh fm1sim  run that build in fm1-base's simulator
 # The browser build needs clang with a wasm32 target (Apple's has one) and a wasm linker. Rust's linker does; set WASM_LD
 # to use another.
 set -euo pipefail
@@ -20,6 +22,10 @@ compile() {   # compile OUTDIR FLAGS...
 }
 case "${1:-}" in
 test)
+    if [ -d .toolchain/fm1-base ]; then                    # the FM-1's store, with power cuts
+        cc -g -O1 -fsanitize=undefined,address -Wall -Wextra -Werror -DPLAT_HOST -Icore -Ifm1 -I.toolchain/fm1-base/include tests/store_test.c fm1/store.c core/song.c -o build/store_test
+        for i in 1 2 3 4; do build/store_test $i & done > build/power.log; wait; tail -8 build/power.log; ! grep -q FAILED build/power.log
+    fi
     # LOOM-8's code shifts negative numbers left on purpose (fastmath.h, inlined into sound.c too)
     VENDOR="-fno-sanitize=shift"
     compile build/host cc -O2 -g -ffp-contract=off -fsanitize=undefined,address -fno-sanitize-recover=undefined
@@ -36,9 +42,23 @@ web)
     "$LD" --no-entry --gc-sections --export-dynamic -z stack-size=262144 build/web/*.o -o build/doodads.wasm
     python3 tools/bundle.py build/doodads.wasm web dist/doodads.html
     ls -l build/doodads.wasm dist/doodads.html ;;
+fm1|fm1sim)
+    # the FM-1 build and its simulator, on fm1-base in .toolchain/ (README.md). The compiler sees only a copy of the sources
+    T=build/fm1/$1; mkdir -p "$T"
+    [ -d "$T/base" ] || cp -R .toolchain/fm1-base "$T/base"
+    for d in core vendor tools; do rm -rf "${T:?}/$d"; cp -R "$d" "$T/$d"; done
+    mkdir -p "$T/fm1"; cp -R fm1/. "$T/fm1/"
+    export JIELI_TOOLCHAIN="$PWD/.toolchain/jieli/toolchain"
+    if [ "$1" = fm1sim ]; then
+        python3 tools/fm1_build.py "$T/base" "$T/fm1" --no-ble --host
+        pids=(); for t in fm1/tests/*.txt; do n=$(basename "$t" .txt); mkdir -p "build/fm1/runs/$n"; "$T/fm1/build/host/"doodads*_host "$t" "build/fm1/runs/$n" > "build/fm1/runs/$n.log" 2>&1 & pids+=($!); done
+        ok=0; for p in "${pids[@]}"; do wait "$p" || ok=1; done
+        grep -h "FAIL" build/fm1/runs/*.log || true; echo "simulator tests: $([ $ok = 0 ] && echo passed || echo failed)"; exit $ok
+    fi
+    python3 tools/fm1_build.py "$T/base" "$T/fm1" --no-ble ;;
 play)
     [ -f dist/doodads.html ] || "$0" web
     echo "Open http://localhost:8137/doodads.html (Control-C stops it)"
     exec python3 -m http.server 8137 --bind 127.0.0.1 --directory dist ;;
-*) sed -n 3,7p "$0"; exit 2 ;;
+*) sed -n 3,9p "$0"; exit 2 ;;
 esac

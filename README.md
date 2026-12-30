@@ -4,7 +4,7 @@ Doodads is a song-writing instrument for the M-VAVE FM-1, laid out like Korg Gad
 right. Scenes such as verse and chorus run top to bottom. Each doodad has one clip in each scene, and each clip has its own
 length.
 
-It runs in a browser. It does not run on the FM-1 yet.
+It runs in a browser. An FM-1 version builds and runs in a simulator. It has not been tried on a real FM-1 yet.
 
 ![The ten doodads' faceplates](docs/faceplates.png)
 
@@ -97,11 +97,26 @@ Both need clang and Python 3. The browser build also needs a WebAssembly linker,
 | `web/` | the browser page |
 | `vendor/loom/` | LOOM-8's sound code, unchanged. `tools/vendor_loom.sh` copies it from a LOOM-8 checkout |
 
+## The FM-1 version
+
+`fm1/` connects Doodads to the FM-1's screen, keys, knobs, sound and storage. It uses
+[fm1-base](https://github.com/tidelands/fm1-base), which is not included here. The build needs these in `.toolchain/`:
+
+- `fm1-base`, with its `bsp` folder filled in
+- JieLi's Linux compiler, unpacked in `jieli/toolchain`, and Docker to run it on a Mac
+
+`./build.sh fm1` compiles it and checks its size and stack use. It stops before making a file to install, because that
+needs three files from JieLi's SDK. `./build.sh fm1sim` runs the tests in `fm1/tests/` in fm1-base's simulator.
+
+The program takes 411 KB of the 582 KB available. It uses 377 KB of memory and leaves 98 KB free.
+
+Songs are written to the FM-1's storage a second after a change. The new copy is written in full before the old one is
+dropped, so a power cut leaves one or the other. `tests/store_test.c` cuts the power at random moments to check this.
+
 ## Not done yet
 
-- The FM-1 build. The core uses the FM-1's own buttons, encoders, keys and screen size, but its processor use on the
-  FM-1 has not been measured. Built on a Mac with the FM-1 in mind, it needs about 319 KB of memory, and the FM-1 has
-  about 464 KB for an app and its system code together.
+- Trying it on a real FM-1. Its speed there has not been measured.
+- MIDI in and out.
 - One of LOOM-8's 11 kits, Twill, is left out. It uses sampled 909 cymbals, which this build does not carry.
 
 ## Licence and credits

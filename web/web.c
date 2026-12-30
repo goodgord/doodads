@@ -44,12 +44,13 @@ static uint8_t store[NSONG + 1][SONG_PACKED];              /* the page has the l
 static uint32_t size[NSONG + 1], put_n;
 static uint8_t fresh[NSONG + 1];
 static int put_to;
+int store_size(int i) { return (int)size[i]; }
 const uint8_t *store_look(int i, uint32_t *n) { return (*n = size[i]) ? store[i] : 0; }
 void store_begin(int i, uint32_t n) { put_to = i, put_n = 0, size[i] = 0, (void)n; }
 void store_put(const uint8_t *b, int n) { memcpy(&store[put_to][put_n], b, (size_t)n), put_n += (uint32_t)n; }
-void store_end(void) { size[put_to] = put_n, fresh[put_to] = 1; }
+int store_end(void) { size[put_to] = put_n, fresh[put_to] = 1; return 1; }
 void store_remove(int i) { size[i] = 0, fresh[i] = 1; }
-void store_move(int a, int b) { memcpy(store[b], store[a], size[a]), size[b] = size[a], fresh[b] = 1, store_remove(a); }
+int store_move(int a, int b) { memcpy(store[b], store[a], size[a]), size[b] = size[a], fresh[b] = 1, store_remove(a); return 1; }
 EXPORT(places) int w_places(void) { return NSONG; }
 EXPORT(store_at) uint8_t *w_store(int i) { return store[i]; }
 EXPORT(store_size) int w_has(int i) { return (int)size[i]; }
