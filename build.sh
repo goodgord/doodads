@@ -24,14 +24,14 @@ test)
     VENDOR="-fno-sanitize=shift"
     compile build/host cc -O2 -g -ffp-contract=off -fsanitize=undefined,address -fno-sanitize-recover=undefined
     cc -O2 -g -fsanitize=undefined,address -Wall -Wextra $INC tests/test.c build/host/*.o -o build/test -lm
-    pids=(); for t in logic write mixer heard1 heard2 heard3 sound demo; do build/test $t > "build/$t.log" 2>&1 & pids+=($!); done
+    pids=(); for t in logic screen write mixer heard1 heard2 heard3 sound demo; do build/test $t > "build/$t.log" 2>&1 & pids+=($!); done
     ok=0; for p in "${pids[@]}"; do wait "$p" || ok=1; done
-    for t in logic write mixer heard1 heard2 heard3 sound demo; do echo "== $t"; tail -40 "build/$t.log"; done
+    for t in logic screen write mixer heard1 heard2 heard3 sound demo; do echo "== $t"; tail -40 "build/$t.log"; done
     exit $ok ;;
 web)
     LD=${WASM_LD:-}
     [ -n "$LD" ] || LD=$(command -v wasm-ld || ls "${RUSTUP_HOME:-$HOME/.rustup}"/toolchains/*/lib/rustlib/*/bin/gcc-ld/wasm-ld 2>/dev/null | head -1)
-    compile build/web clang --target=wasm32 -O2 -DFACE_KEEP=NTYPE -ffp-contract=off -nostdlibinc -Iweb/libc -mbulk-memory
+    compile build/web clang --target=wasm32 -O2 -ffp-contract=off -nostdlibinc -Iweb/libc -mbulk-memory
     clang --target=wasm32 -O2 -nostdlibinc -Iweb/libc -mbulk-memory -fno-builtin -Wall -Wextra -Werror $INC -c web/web.c -o build/web/_web.o
     "$LD" --no-entry --gc-sections --export-dynamic -z stack-size=262144 build/web/*.o -o build/doodads.wasm
     python3 tools/bundle.py build/doodads.wasm web dist/doodads.html

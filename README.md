@@ -92,14 +92,15 @@ Both need clang and Python 3. The browser build also needs a WebAssembly linker,
 | `core/player.c` | playing and recording |
 | `core/sound.c` | LOOM-8's engines, kit, delay, reverb and master, connected to the player |
 | `core/app.c` | the controls and the 240 x 240 screen |
-| `core/gfx.c`, `core/face.c` | drawing, and the doodads' faceplates |
+| `core/gfx.c`, `core/face.c` | drawing, and the doodads' faceplates. Only the parts of the screen that changed are painted, 40 rows at a time |
 | `web/` | the browser page |
 | `vendor/loom/` | LOOM-8's sound code, unchanged. `tools/vendor_loom.sh` copies it from a LOOM-8 checkout |
 
 ## Not done yet
 
-- The FM-1 build. The core uses the FM-1's own buttons, encoders, keys and screen size, but its memory and processor use
-  on the FM-1 have not been measured.
+- The FM-1 build. The core uses the FM-1's own buttons, encoders, keys and screen size, but its processor use on the
+  FM-1 has not been measured. Built on a Mac with the FM-1 in mind, it needs about 319 KB of memory, and the FM-1 has
+  about 464 KB for an app and its system code together.
 - One of LOOM-8's 11 kits, Twill, is left out. It uses sampled 909 cymbals, which this build does not carry.
 
 ## Licence and credits

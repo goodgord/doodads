@@ -13,7 +13,7 @@ static const char *const WORD[2][NWORD] = {
      "Kraken", "River", "Muffin", "Parade", "Planet", "Gibbon"}};
 int shelf_cur;
 static tape_t tape[NSONG];
-static song_t other, gone;                                 /* a song on its way past the deck; the last one removed */
+#define other app_spare.song                               /* a song on its way past the deck */
 static int gone_slot = -1;
 static uint32_t dice = 1;
 #define S (&app_song)
@@ -202,9 +202,9 @@ int shelf_remove(int slot)
     const int at = shelf_index(slot);
     if (!tape[slot].used)
         return 0;
-    gone = slot == shelf_cur ? *S : gone;
-    if (slot != shelf_cur && !store_read(slot, &gone))
+    if (slot != shelf_cur && !store_read(slot, &other))
         return 0;
+    store_write(NSONG, slot == shelf_cur ? S : &other);
     gone_slot = slot;
     store_remove(slot);
     tape[slot].used = 0;
@@ -222,10 +222,10 @@ int shelf_unremove(void)
         return 0;
     if (tape[at].used)
         at = spare();
-    if (at < 0)
+    if (at < 0 || !store_read(NSONG, &other))
         return 0;
-    store_write(at, &gone);
-    look_at(at, &gone);
+    store_write(at, &other);
+    look_at(at, &other);
     gone_slot = -1;
     return at + 1;
 }

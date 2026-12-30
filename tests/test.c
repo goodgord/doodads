@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* The song, the player and the sound together, driven through the same controls as the instrument. */
 #include "app.h"
+#include "gfx.h"
 #include "player.h"
 #include "shelf.h"
 #include "sound.h"
@@ -12,11 +13,16 @@
 #include <string.h>
 static int bad, count;
 #define CHECK(c, ...) do { count++; if (!(c)) { bad++; printf("FAIL %d: ", __LINE__); printf(__VA_ARGS__); puts(""); } } while (0)
-static song_t store[NSONG];                                /* the shelf's places */
-static uint8_t there[NSONG];
+static song_t store[NSONG + 1];                                /* the shelf's places */
+static uint8_t there[NSONG + 1];
 int store_read(int i, song_t *to) { if (there[i]) *to = store[i]; return there[i]; }
 void store_write(int i, const song_t *s) { store[i] = *s, there[i] = 1; }
 void store_remove(int i) { there[i] = 0; }
+static uint16_t app_fb[SCR * SCR];                         /* the screen */
+void app_show(int x, int y, int w, int h, const uint16_t *px)
+{
+    for (int j = 0; j < h; j++) memcpy(&app_fb[(y + j) * SCR + x], px + j * SCR, (size_t)w * 2);
+}
 static void boot(void) { memset(there, 0, sizeof there), app_boot(); }
 static float L[44100 * 60], R[44100 * 60];
 static double run(double secs)                             /* render; the loudest sample */
@@ -294,6 +300,34 @@ static void t_faces(void)
         }
         CHECK(memcmp(was, app_fb, sizeof was), "faceplate %d shows its knobs", ty);
     }
+}
+static void t_screen(void)                                 /* only what changed is painted: the same picture as painting it all */
+{
+    static const int B[] = {B_SEL, B_ENV, B_LFO, B_EDIT, B_GLO, B_HOME, B_SAVE, B_ARP, B_SEQ, B_REC, B_FX, B_GLO, B_HOME, B_SEL};
+    static uint16_t was[SCR * SCR];
+    int wrong = 0, seen = 0;
+    srand(11);
+    boot(), song_demo(&app_song), app_song_changed();
+    for (int go = 0; go < 150; go++) {
+        app_most = go & 1 ? 6000 : 0;
+        for (int i = 0; i < 6; i++) {
+            const int k = rand() % 3;
+            if (!k) tap(B[rand() % 14]); else if (k == 1) app_enc(rand() % NE, rand() % 5 - 2); else { int n = rand() % NKEY; app_key(n, 1), app_frame(17), app_key(n, 0); }
+            app_frame(17);
+        }
+        if (go % 15 == 14 && app_view.page == PG_CLIP) tap(B_LFO), tap(B_EDIT);   /* the chords */
+        if (pl.on) tap(B_PLAY);
+        idle(2600);                                        /* messages gone, the camera there */
+        memcpy(was, app_fb, sizeof was);
+        gfx_forget(), app_most = 0, app_frame(0);
+        const int ty = app_view.trk < app_song.ndood ? app_song.dood[app_view.trk].type : 0;
+        if ((app_view.page == PG_PANEL || app_view.page == PG_PICK) && (ty == D_SWIRLER || ty == D_CLANGER || app_view.page == PG_PICK)) continue;   /* (these have parts that move) */
+        seen |= 1 << app_view.page;
+        wrong += memcmp(was, app_fb, sizeof was) != 0;
+    }
+    CHECK(!wrong, "%d pictures of 150 differ from the whole page painted", wrong);
+    CHECK((seen & 0x1E9) == 0x1E9, "pages looked at: %x", seen);
+    app_most = 0;
 }
 static void t_doodads(void)
 {
@@ -809,6 +843,7 @@ int main(int argc, char **argv)
 {
     int all = argc < 2;
     if (all || !strcmp(argv[1], "logic")) t_song(), t_record(), t_scenes(), t_notes(), t_copy(), t_move(), t_faces(), t_doodads(), t_old(), t_shelf(), t_length(), t_clear(), t_new(), t_round(), t_play(), t_save();
+    if (all || !strcmp(argv[1], "screen")) t_screen();
     if (all || !strcmp(argv[1], "write")) t_write(), t_tunes();
     if (all || !strcmp(argv[1], "mixer")) t_mixer();
     if (all || !strcmp(argv[1], "heard1")) t_heard(0, 3);

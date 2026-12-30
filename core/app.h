@@ -7,8 +7,8 @@
 enum { B_FX, B_SEL, B_ENV, B_LFO, B_EDIT, B_GLO, B_HOME, B_SAVE, B_ARP, B_SEQ, B_PLAY, B_REC, B_OCTDN, B_OCTUP, NB };
 enum { EN_SELECT, EN_ALGO, EN_PRESET, EN_K1, EN_K2, EN_K3, EN_K4, NE };
 #define SCR 240
-extern uint16_t app_fb[SCR * SCR];                         /* RGB565 */
 extern song_t app_song;
+extern union app_spare { song_t song; uint16_t px[SCR * 40]; note_t note[NNOTE]; } app_spare;   /* room to work in: a song on its way, a part being written, the strip of screen being painted. Nothing stays here */
 void app_boot(void);                                       /* a new song */
 void app_song_changed(void);                               /* app_song was replaced from outside */
 void app_start(uint32_t seed, int slot);                   /* app_boot with the song at slot in the deck, if there is one */
@@ -18,7 +18,8 @@ void app_keep(void);                                       /* writes the song to
 void app_button(int b, int down);
 void app_enc(int role, int n);
 void app_key(int k, int down);
-void app_frame(uint32_t ms);                               /* about 60 a second: ms since the last */
+void app_frame(uint32_t ms);                               /* about 60 a second: ms since the last. The screen (RGB565) goes to app_show (gfx.h) */
+extern int app_most;                                       /* faceplates are slow to paint: pixels of one in a frame at most, about; 0 (as it starts) all that changed */
 void app_render(float *l, float *r, uint32_t n);
 /* what is in view, for tests and the page */
 typedef struct { int trk, scene, page, oct; } view_t;

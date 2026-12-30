@@ -40,8 +40,8 @@ size_t strlen(const char *s)
 }
 #define EXPORT(n) __attribute__((export_name(#n)))
 static float out[2][128];
-static song_t store[NSONG];                                /* the page has the lasting copy, in the browser's storage */
-static uint8_t there[NSONG], fresh[NSONG];
+static song_t store[NSONG + 1];                                /* the page has the lasting copy, in the browser's storage */
+static uint8_t there[NSONG + 1], fresh[NSONG + 1];
 int store_read(int i, song_t *to)
 {
     if (there[i])
@@ -67,15 +67,20 @@ EXPORT(title_at) char *w_title(void) { return shelf_title(shelf_cur, title), tit
 EXPORT(nth) int w_nth(int i) { return shelf_slot(i); }
 EXPORT(deck) int w_deck(void) { return shelf_cur; }
 EXPORT(keep) void w_keep(void) { app_keep(); }
-EXPORT(boot) void w_boot(uint32_t seed, int slot) { app_start(seed, slot); }
-EXPORT(warm) void w_warm(void) { face_warm(); }
+EXPORT(boot) void w_boot(uint32_t seed, int slot) { app_most = 24000, app_start(seed, slot); }
 EXPORT(button) void w_button(int b, int down) { app_button(b, !!down); }
 EXPORT(enc) void w_enc(int r, int n) { app_enc(r, n); }
 EXPORT(key) void w_key(int k, int down) { app_key(k, !!down); }
 EXPORT(frame) void w_frame(int ms) { app_frame((uint32_t)ms); }
 EXPORT(render) void w_render(int n) { app_render(out[0], out[1], (uint32_t)n); }
 EXPORT(sound_at) float *w_sound(void) { return out[0]; }
-EXPORT(screen_at) uint16_t *w_screen(void) { return app_fb; }
+static uint16_t screen[SCR * SCR];                         /* the FM-1's screen keeps its own picture: this stands for it */
+void app_show(int x, int y, int w, int h, const uint16_t *px)
+{
+    for (int j = 0; j < h; j++)
+        memcpy(&screen[(y + j) * SCR + x], px + j * SCR, (size_t)w * 2);
+}
+EXPORT(screen_at) uint16_t *w_screen(void) { return screen; }
 EXPORT(song_bytes) int w_bytes(void) { return (int)sizeof app_song; }
 static _Alignas(4) uint8_t inbox[sizeof(song_t)];          /* saved bytes go here first: they may be an older layout */
 EXPORT(inbox_at) uint8_t *w_inbox(void) { return inbox; }

@@ -1,16 +1,11 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* The doodads' faceplates. Each is made as if by a different maker: its own materials, layout, lettering and knobs. The parts
- * that never move are drawn once and kept in plate[]; lamps, knobs and readings go on top each frame. */
+ * that never move count as one thing to gfx.c, the plate; lamps, knobs and readings go on top. */
 #include "gfx.h"
 #include "sound.h"
 #include <string.h>
 #define H(x) C((x) >> 16 & 255, (x) >> 8 & 255, (x) & 255)
 #define BLK_ H(0x000000)
-#ifndef FACE_KEEP
-#define FACE_KEEP 1                                        /* plates kept: 1, or all NTYPE of them (the browser) */
-#endif
-static uint16_t plate[FACE_KEEP][SCR * SCR];
-static int8_t plate_of[FACE_KEEP];                         /* the type in each, and 1 more; 0 none yet */
 static float cosr(float a) { return sound_sin(a + 1.25f); }                 /* turns: 0 right, 0.25 down */
 static float sinr(float a) { return sound_sin(a + 1.0f); }
 static float clamp01(float v) { return v < 0.0f ? 0.0f : v > 1.0f ? 1.0f : v; }
@@ -41,7 +36,7 @@ static void dot(int x, int y, uint32_t c, float k)
         return;
     r = (int)((float)(c >> 16 & 255) * k + d * 8.0f), g = (int)((float)(c >> 8 & 255) * k + d * 4.0f), b = (int)((float)(c & 255) * k + d * 8.0f);
     r = r < 0 ? 0 : r > 255 ? 255 : r, g = g < 0 ? 0 : g > 255 ? 255 : g, b = b < 0 ? 0 : b > 255 ? 255 : b;
-    app_fb[y * SCR + x] = C(r, g, b);
+    PX(x, y) = C(r, g, b);
 }
 static uint32_t blend(uint32_t a, uint32_t b, float t)
 {
@@ -53,6 +48,8 @@ static uint32_t blend(uint32_t a, uint32_t b, float t)
 enum { M_PLAIN, M_PLASTIC, M_BRUSHED, M_WOOD, M_WOOD_UP, M_TWEED, M_HAMMER, M_CLOTH, M_BAKELITE };
 static void sheet(int x, int y, int w, int h, uint32_t top, uint32_t bot, int mat)
 {
+    if (!SEE(x, y, x + w, y + h, gfx_sum((uint32_t[]){(uint32_t)x, (uint32_t)y, (uint32_t)w, (uint32_t)h, top, bot, (uint32_t)mat}, 28)))
+        return;
     for (int j = y < qy0 ? qy0 - y : 0; j < h && y + j < qy1; j++)
         for (int i = x < qx0 ? qx0 - x : 0; i < w && x + i < qx1; i++) {
             const int X = x + i, Y = y + j;
@@ -89,6 +86,8 @@ static void soft(float x, float y, float w, float h, float r, float blur, float 
     static const uint8_t B[16] = {0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5};
     const float hw = w * 0.5f, hh = h * 0.5f, over = 1.0f / blur;
     int x0 = (int)(x - hw - blur), y0 = (int)(y - hh - blur), x1 = (int)(x + hw + blur) + 1, y1 = (int)(y + hh + blur) + 1;
+    if (!SEE(x0, y0, x1, y1, gfx_sum((float[]){7.0f, x, y, w, h, r, blur, a}, 32)))
+        return;
     x0 = x0 < qx0 ? qx0 : x0, y0 = y0 < qy0 ? qy0 : y0, x1 = x1 > qx1 ? qx1 : x1, y1 = y1 > qy1 ? qy1 : y1;
     r = r > hw ? hw : r, r = r > hh ? hh : r;
     for (int j = y0; j < y1; j++)
@@ -99,9 +98,9 @@ static void soft(float x, float y, float w, float h, float r, float blur, float 
             d = 1.0f - (d < 0.0f ? 0.0f : d) * over;
             if (d <= 0.0f)
                 continue;
-            const uint16_t c = app_fb[j * SCR + i];
+            const uint16_t c = PX(i, j);
             const int k = (int)((1.0f - a * d * d) * 256.0f), q = B[(j & 3) * 4 + (i & 3)] * 16 + 8;
-            app_fb[j * SCR + i] = (uint16_t)(((c >> 11) * k + q) >> 8 << 11 | ((c >> 5 & 63) * k + q) >> 8 << 5 | ((c & 31) * k + q) >> 8);
+            PX(i, j) = (uint16_t)(((c >> 11) * k + q) >> 8 << 11 | ((c >> 5 & 63) * k + q) >> 8 << 5 | ((c & 31) * k + q) >> 8);
         }
 }
 static void screw(float x, float y, float r, float a)
@@ -132,8 +131,10 @@ static void window(float x, float y, float w, float h, float r, uint32_t c)     
 static void turned(float x, float y, float r, uint32_t dark, uint32_t light)
 {
     int x0 = (int)(x - r), y0 = (int)(y - r), n = (int)(r * 2.0f) + 2;
-    for (int j = 0; j < n; j++)
-        for (int i = 0; i < n; i++) {
+    if (!SEE(x0, y0, x0 + n, y0 + n, gfx_sum((float[]){8.0f, x, y, r, (float)dark, (float)light}, 24)))
+        return;
+    for (int j = y0 < qy0 ? qy0 - y0 : 0; j < n && y0 + j < qy1; j++)
+        for (int i = x0 < qx0 ? qx0 - x0 : 0; i < n && x0 + i < qx1; i++) {
             float dx = (float)(x0 + i) + 0.5f - x, dy = (float)(y0 + j) + 0.5f - y, d2 = dx * dx + dy * dy;
             if (d2 > (r - 0.4f) * (r - 0.4f) || d2 < 0.01f)
                 continue;
@@ -607,7 +608,8 @@ static void swirler(const face_t *q)
 {
     static const uint32_t CAP[4] = {0x7A3B22, 0xF4ECDA, 0xF4ECDA, 0x1C1C1F};
     static float turn;
-    turn += 0.004f + q->main[3] * 0.035f;
+    if (gfx_first && !q->idle)
+        turn += 0.004f + q->main[3] * 0.035f;
     turn -= turn >= 1.0f ? 1.0f : 0.0f;
     if (q->msg)
         clip(8, 64 - 20, 146, 70), centre(74, 50, q->msg, H(0x2A1610)), clip(0, 0, SCR, SCR);
@@ -702,7 +704,8 @@ static void clanger(const face_t *q)
 {
     static float needle;
     const float to = 0.03f + q->hit * 0.85f;
-    needle += (to - needle) * (to > needle ? 0.45f : 0.12f);
+    if (gfx_first && !q->idle)
+        needle += (to - needle) * (to > needle ? 0.45f : 0.12f);
     {
         const float a = 0.625f + 0.25f * needle;
         glaze(0.2f), line(180.0f, 74.0f, 180.0f + cosr(a) * 45.0f, 75.0f + sinr(a) * 45.0f, 1.6f, BLK_), glaze(1.0f);
@@ -741,8 +744,8 @@ static void crooner_plate(void)                            /* a valve radio: bak
     glaze(0.22f), slab(120.0f, 3.0f, 236.0f, 4.0f, 2.0f, WHITE), glaze(1.0f);
     /* the arch */
     disc(120.0f, 104.0f, 98.0f, H(0x2A0709)), disc(120.0f, 104.0f, 96.0f, H(0xE2BE72)), disc(120.0f, 104.0f, 92.5f, H(0x8A6428));
-    for (int j = 13; j < 104; j++)
-        for (int i = 28; i < 212; i++) {
+    for (int j = 13 < qy0 ? qy0 : 13; j < 104 && j < qy1; j++)
+        for (int i = 28 < qx0 ? qx0 : 28; i < 212 && i < qx1; i++) {
             const int dx = i - 120, dy = j - 104;
             if (dx * dx + dy * dy < 91 * 91)
                 dot(i, j, 0x5C3A22, ((i >> 1) + (j >> 1)) & 1 ? 1.1f : 0.8f);
@@ -759,8 +762,9 @@ static void crooner_plate(void)                            /* a valve radio: bak
 static void crooner(const face_t *q)
 {
     const float glow = 0.86f + q->hit * 0.16f;
-    for (int j = 0; j < 21; j++)
-        for (int i = 0; i < 208; i++) {                    /* the dial, lit from its middle */
+    if (SEE(16, 116, 224, 137, gfx_sum(&glow, 4)))
+        for (int j = qy0 > 116 ? qy0 - 116 : 0; j < 21 && 116 + j < qy1; j++)
+          for (int i = qx0 > 16 ? qx0 - 16 : 0; i < 208 && 16 + i < qx1; i++) {   /* the dial, lit from its middle */
             const float dx = ((float)i - 104.0f) / 130.0f, dy = ((float)j - 10.0f) / 26.0f;
             dot(16 + i, 116 + j, 0xFFCB6B, (1.0f - (dx * dx + dy * dy) * 0.6f) * glow);
         }
@@ -771,7 +775,7 @@ static void crooner(const face_t *q)
     {                                                      /* the tuning eye: it closes as the note gets louder */
         const float open = 0.16f * (1.0f - q->hit * 0.95f);
         disc(120.0f, 82.0f, 18.5f, H(0x24100A)), disc(120.0f, 82.0f, 17.0f, H(0xE2BE72)), disc(120.0f, 82.0f, 14.5f, H(0x04140A));
-        for (int j = 67; j < 98; j++)
+        for (int j = SEE(105, 67, 136, 98, gfx_sum(&open, 4)) ? 67 : 98; j < 98; j++)
             for (int i = 105; i < 136; i++) {
                 const float dx = (float)i + 0.5f - 120.0f, dy = (float)j + 0.5f - 82.0f, d = __builtin_sqrtf(dx * dx + dy * dy);
                 if (d > 13.6f || d < 4.6f)
@@ -804,15 +808,15 @@ static void fistful_plate(void)                            /* a stompbox, on the
     soft(120.0f, 124.0f, 208.0f, 226.0f, 16.0f, 12.0f, 0.8f);
     slab(120.0f, 120.5f, 212.0f, 237.0f, 16.0f, H(0x7E1C10)), slab(120.0f, 118.0f, 212.0f, 232.0f, 16.0f, H(0xFF7A55));
     slab(120.0f, 119.5f, 211.0f, 232.0f, 15.5f, H(0xDE3B22));
-    for (int j = 6; j < 232; j++)
-        for (int i = 18; i < 222; i++) {
+    for (int j = 6 < qy0 ? qy0 : 6; j < 232 && j < qy1; j++)
+        for (int i = 18 < qx0 ? qx0 : 18; i < 222 && i < qx1; i++) {
             const int in = (j > 16 && j < 222) || (i > 28 && i < 212);
             if (in)
                 dot(i, j, blend(0xEE4D30, 0xCB2F19, (float)j / 236.0f), 0.98f + rnd(i, j) * 0.04f);
         }
     /* a band of tartan behind the title */
-    for (int j = 156; j < 194; j++)
-        for (int i = 14; i < 226; i++) {
+    for (int j = 156 < qy0 ? qy0 : 156; j < 194 && j < qy1; j++)
+        for (int i = 14 < qx0 ? qx0 : 14; i < 226 && i < qx1; i++) {
             const int a = (i + 4) % 32, b = (j - 156 + 13) % 32, tw = (i + j) & 1;
             uint32_t c = 0x1D3A34;
             if (tw ? (a > 9 && a < 21) : (b > 9 && b < 21))
@@ -861,31 +865,18 @@ static void fistful(const face_t *q)
     }
 }
 typedef void plate_t(void);
-static const uint16_t *plate_get(int type)                 /* (it draws in app_fb) */
-{
-    static plate_t *const P[NTYPE] = {thumper_plate, squelcher_plate, tinkler_plate, stacker_plate, sweeper_plate,
-                                      swirler_plate, twanger_plate, clanger_plate, crooner_plate, fistful_plate};
-    const int at = type % FACE_KEEP;
-    if (plate_of[at] != type + 1) {
-        pen(0.0f, 0.0f, 1.0f);
-        P[type]();
-        memcpy(plate[at], app_fb, sizeof plate[at]);
-        plate_of[at] = (int8_t)(type + 1);
-    }
-    return plate[at];
-}
-void face_warm(void)
-{
-    clip(0, 0, SCR, SCR);
-    for (int i = 0; FACE_KEEP > 1 && i < FACE_KEEP; i++)
-        plate_get(i);
-}
 typedef void live_t(const face_t *q);
 void face(const face_t *q)
 {
+    static plate_t *const P[NTYPE] = {thumper_plate, squelcher_plate, tinkler_plate, stacker_plate, sweeper_plate,
+                                      swirler_plate, twanger_plate, clanger_plate, crooner_plate, fistful_plate};
     static live_t *const L[NTYPE] = {thumper, squelcher, tinkler, stacker, sweeper, swirler, twanger, clanger, crooner, fistful};
     pen(0.0f, 0.0f, 1.0f);
-    memcpy(app_fb, plate_get(q->type), SCR * SCR * sizeof app_fb[0]);
+    if (SEE(0, 0, SCR, SCR, 0x9A00u + (uint32_t)q->type)) {
+        gfx_quiet++;
+        P[q->type]();
+        gfx_quiet--;
+    }
     L[q->type](q);
 }
 
@@ -903,7 +894,8 @@ static void reel(float x, float y, float turn)
 }
 void cassette(const cassette_t *c, int y0, int y1)
 {
-    const int X = 14, W = 212, top = qy0, bot = qy1, open = y1 - y0 > 26;
+    const clip_t was = clip_now();
+    const int X = 14, W = 212, top = was.y0, bot = was.y1, open = y1 - y0 > 26;
     const float y = (float)y0, m = 120.0f;
     const uint16_t ink = H(0x26221E);
     clip(0, y0 > top ? y0 : top, SCR, y1 < bot ? y1 : bot);
@@ -916,7 +908,7 @@ void cassette(const cassette_t *c, int y0, int y1)
         centre_big(120, y0 + 5, "+ new song", c->hot ? WHITE : GREY);
         reel(76.0f, y + 58.0f, 0.0f), reel(164.0f, y + 58.0f, 0.0f);
         glaze(0.55f), slab(m, y + 58.0f, 120.0f, 24.0f, 12.0f, H(0x24140C)), glaze(1.0f);
-        clip(0, top, SCR, bot);
+        clip_to(was);
         return;
     }
     soft(m, y + 53.0f, 210.0f, 100.0f, 6.0f, 4.0f, 0.6f);
@@ -954,7 +946,7 @@ void cassette(const cassette_t *c, int y0, int y1)
             for (int i = 0; i < 2; i++)
                 rect(X - 3, y0 + 8, 2, 90, WHITE), rect(X + W + 1, y0 + 8, 2, 90, WHITE);
     }
-    clip(0, top, SCR, bot);
+    clip_to(was);
 }
 
 /* ================================================================ the mixer === */

@@ -7,7 +7,7 @@ class Doodads extends AudioWorkletProcessor {
     const e = this.e = new WebAssembly.Instance(new WebAssembly.Module(o.processorOptions.wasm), {}).exports;
     const { songs, deck, old, seed } = o.processorOptions;
     for (const [i, b] of songs) if (i < e.places() && b.length <= e.song_bytes()) { this.mem(e.inbox_at(), b.length).set(b); e.store_put(i, b.length); }
-    e.boot(seed, deck); e.warm();
+    e.boot(seed, deck);
     if (old) this.add(old);
     this.t = 0; this.master = 0.8; this.gain = 0.8; this.deck = -1;
     this.port.onmessage = ({ data: m }) => {

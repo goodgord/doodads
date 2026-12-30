@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #include "write.h"
+#include "app.h"
 #include <string.h>
 
 /* ---- chance: the same seed and place always give the same number, so turning a knob changes only what it is for ---- */
@@ -200,7 +201,7 @@ int write_style_of(const song_t *s, int sc, int tr)
 
 /* ---- writing ---- */
 #define MOST 1280
-static struct { uint16_t at, len; uint8_t pitch, vel; } out[MOST];
+#define out app_spare.note                                 /* the part being written */
 static int nout;
 static void put(int at, int len, int pitch, int vel)
 {
@@ -388,7 +389,7 @@ static void idea(const part_t *p, const tune_t *q, const char *on, int which, in
 }
 static void tune(const part_t *p, const tune_t *q, int bars, int key, const uint8_t *deg)
 {
-    static struct { int at, len, m, d, must; } n[16 * MAXBARS];
+    static struct { int16_t at, len, m, d, must; } n[16 * MAXBARS];
     const int minor = (key - 1) & 1, home = near(scale_pc(key, 0), 60), pick = (int)(chance(p->seed, 19, 0, 0) >> 6);
     int low = 0, c = 0;
     while (scale_note(home, minor, low) < 64)

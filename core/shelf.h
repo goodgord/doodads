@@ -5,7 +5,7 @@
 #define SHELF_H
 #include "song.h"
 #define NSONG 32
-/* from the machine: 1 if a song was there */
+/* from the machine: 1 if a song was there. There is one place more, NSONG, for the last song removed: it need not outlast a restart */
 int store_read(int slot, song_t *to);
 void store_write(int slot, const song_t *s);
 void store_remove(int slot);

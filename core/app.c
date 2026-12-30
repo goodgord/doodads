@@ -8,7 +8,8 @@
 #include "write.h"
 #include <string.h>
 
-uint16_t app_fb[SCR * SCR];
+union app_spare app_spare;
+int app_most;
 song_t app_song;
 view_t app_view;
 #define S (&app_song)
@@ -17,7 +18,8 @@ view_t app_view;
 static uint8_t oct[MAXD];                                  /* 0..6, 3: as printed */
 static uint8_t btn[NB], opened[NB], sel_used;
 static uint32_t now_ms, press_ms[NB], down_ms, changes, seen_moved, seen_edits;
-static float cx, cy, px_;                                  /* where the camera is: doodad, scene; the chooser's place */
+static float cx, cy;                                  /* where the camera is: doodad, scene */
+static int still;                                          /* the camera is there */
 static char msg[40];
 static uint32_t msg_until, knob_ms[4];
 static uint32_t tick_left;                                 /* sample time to the next tick, 16.16 */
@@ -460,7 +462,6 @@ static void pick_open(void)
         player_rec(0);
     V.page = PG_PICK;
     pick = 0;
-    px_ = -0.6f;
     pl.trk = S->ndood;
     pick_load();
 }
@@ -1145,10 +1146,11 @@ static void roll(int sc, int tr, int x, int y, int w, int h, int main)
     const int kit = is_kit(S, tr);
     const uint16_t rgb = DOODAD[S->dood[tr].type].rgb;
     const int from = fb * BAR, span = shown * BAR, p = place(sc, tr);
-    int lo, rows, n, a = song_clip(S, sc, tr, &n), sx0 = qx0, sy0 = qy0, sx1 = qx1, sy1 = qy1;
+    int lo, rows, n, a = song_clip(S, sc, tr, &n);
+    const clip_t was = clip_now();
     if (x >= qx1 || y >= qy1 || x + w <= qx0 || y + h <= qy0)
         return;
-    clip(x > qx0 ? x : qx0, y > qy0 ? y : qy0, x + w < qx1 ? x + w : qx1, y + h < qy1 ? y + h : qy1);
+    clip_in(x, y, x + w, y + h);
     pitches(sc, tr, &lo, &rows);
     rect(x, y, w, h, main ? C(0x1B, 0x3A, 0x75) : C(0x13, 0x28, 0x50));
     if (h > 60) {
@@ -1192,7 +1194,7 @@ static void roll(int sc, int tr, int x, int y, int w, int h, int main)
     }
     if (p >= from && p < from + span)
         rect(x + (p - from) * w / span, y, 1, h, main && pl.rec ? RED : WHITE);
-    clip(sx0, sy0, sx1, sy1);
+    clip_to(was);
 }
 
 enum { PX = 26, PY = 38, PW = 188, PH = 136, SX = 192, SY_ = 140 };
@@ -1216,10 +1218,12 @@ static void side(int x, int y, const char *s, uint16_t c)
 static void draw_clip(void)
 {
     char t[40], u[16];
-    float dx = (float)V.trk - cx, dy = (float)(V.scene + ghost) - cy;
-    int still = dx * dx + dy * dy < 0.0004f;
-    cx = still ? (float)V.trk : cx + dx * 0.22f;
-    cy = still ? (float)(V.scene + ghost) : cy + dy * 0.22f;
+    if (gfx_first) {
+        const float dx = (float)V.trk - cx, dy = (float)(V.scene + ghost) - cy;
+        still = dx * dx + dy * dy < 0.0004f;
+        cx = still ? (float)V.trk : cx + dx * 0.22f;
+        cy = still ? (float)(V.scene + ghost) : cy + dy * 0.22f;
+    }
     clip(0, 18, SCR, 194);
     for (int sc = (int)cy - 1; sc <= (int)cy + 2; sc++)
         for (int tr = (int)cx - 1; tr <= (int)cx + 2; tr++) {
@@ -1513,93 +1517,47 @@ static void draw_panel(void)
     static face_t q;
     cx = (float)V.trk;
     cy = (float)V.scene;
-    face_of(&q, V.trk, pg_row);
+    if (gfx_first)
+        face_of(&q, V.trk, pg_row);
     face(&q);
 }
-/* the chooser's faceplates, made smaller. The one in the middle is drawn afresh each frame. The others stay as they were */
-#define PLATE 152
-#define NTHUMB 4
-static uint16_t thumb[NTHUMB][PLATE * PLATE];
-static uint32_t wood;                                      /* not 0: thumb holds the shelf's wood (1) or the mixer's panel instead */
-_Static_assert(sizeof thumb >= 173 * SCR * 2, "the wood fits");
-static int8_t thumb_of[NTHUMB];                            /* the type in each, and 1 more */
-static void shrink(uint16_t *to)                           /* app_fb to PLATE square: each pixel the mean of what it covers */
-{
-    static uint8_t at[PLATE], w[PLATE][3];
-    if (!w[0][0])
-        for (int i = 0; i < PLATE; i++) {
-            const int a = i * SCR, b = a + SCR;            /* in 1/PLATE of a pixel */
-            int left = 256;
-            at[i] = (uint8_t)(a / PLATE);
-            for (int k = 0; k < 3; k++) {
-                const int p = (at[i] + k) * PLATE, lo = p > a ? p : a, hi = p + PLATE < b ? p + PLATE : b;
-                const int v = hi > lo ? ((hi - lo) * 256 + SCR / 2) / SCR : 0;
-                w[i][k] = (uint8_t)(v < left ? v : left);
-                left -= w[i][k];
-            }
-            w[i][0] = (uint8_t)(w[i][0] + left);
-        }
-    for (int j = 0; j < PLATE; j++)
-        for (int i = 0; i < PLATE; i++) {
-            uint32_t R = 0, G = 0, B = 0;
-            for (int y = 0; y < 3; y++)
-                for (int x = 0; x < 3; x++) {
-                    const uint32_t k = (uint32_t)w[j][y] * w[i][x];
-                    if (k) {
-                        const uint32_t c = app_fb[(at[j] + y) * SCR + at[i] + x];
-                        R += (c >> 11) * k, G += (c >> 5 & 63) * k, B += (c & 31) * k;
-                    }
-                }
-            *to++ = (uint16_t)((R + 32768) >> 16 << 11 | (G + 32768) >> 16 << 5 | (B + 32768) >> 16);
-        }
-}
+/* the chooser: the doodad in the middle has a small faceplate that works, and the edges of the ones either side show */
+static void small_face(const void *q) { face(q); }
 static void draw_pick(void)
 {
-    static face_t q;
+    static face_t q, side_[2];
+    static uint16_t room[SCR * SMALL_ROOM];
     uint8_t ty[NTYPE];
-    const int n = pick_types(ty), t = S->ndood;
+    const int n = pick_types(ty), t = S->ndood, y0 = 19;
     const uint16_t c = DOODAD[ty[pick]].rgb;
-    float d = (float)pick - px_;
-    px_ = d * d < 0.0001f ? (float)pick : px_ + d * 0.22f;
-    int todo = pick;                                       /* one faceplate a frame: one coming into view goes first */
-    for (int i = 0; i < n && thumb_of[pick % NTHUMB] == ty[pick] + 1; i++) {
-        const float off = ((float)i - px_) * (PLATE + 12);
-        if (off > -196.0f && off < 196.0f && thumb_of[i % NTHUMB] != ty[i] + 1)
-            todo = i;
-    }
-    {
-        const int i = todo;
-        if (i == pick)
-            face_of(&q, t, 0);
-        else {                                             /* not chosen yet: its first sound, the knobs anywhere */
-            char u[8];
-            memset(&q, 0, sizeof q);
-            q.type = ty[i];
-            q.rows = 5;
-            q.preset = sound_preset_title(ty[i], 0);
-            join(q.count, "1/", ""), number(u, sound_presets(ty[i])), join(q.count + 2, u, "");
-            for (int k = 0; k < 4; k++)
-                q.has[k] = 1, q.f[k] = q.main[k] = 0.3f + 0.15f * (float)(k * 3 % 4);
-        }
-        face(&q);
-        shrink(thumb[i % NTHUMB]);
-        wood = 0;
-        thumb_of[i % NTHUMB] = (int8_t)(ty[i] + 1);
-    }
     for (int y = 0; y < SCR; y += 4)                       /* the doodad's colour, darker to the bottom */
         rect(0, y, SCR, 4, mix(mix(BACK, c, 0.30f), BACK, (float)y / 260.0f));
     centre(120, 3, "Choose a doodad", WHITE);
-    for (int i = 0; i < n; i++) {
-        const float off = ((float)i - px_) * (PLATE + 12), far = off < 0.0f ? -off : off;
-        const int x0 = 120 - PLATE / 2 + (int)(off + 1000.5f) - 1000, y0 = 19;
-        const uint16_t *p = thumb[i % NTHUMB];
-        const float dim = far * (0.55f / (PLATE + 12));
-        if (x0 >= SCR || x0 + PLATE <= 0 || thumb_of[i % NTHUMB] != ty[i] + 1)
+    if (gfx_first) {
+        face_of(&q, t, 0);
+        for (int s = 0; s < 2; s++) {                      /* not chosen yet: its first sound, the knobs anywhere */
+            const int i = pick + (s ? 1 : -1);
+            face_t *o = &side_[s];
+            char u[8];
+            if (i < 0 || i >= n)
+                continue;
+            memset(o, 0, sizeof *o);
+            o->type = ty[i];
+            o->rows = 5;
+            o->idle = 1;
+            o->preset = sound_preset_title(ty[i], 0);
+            join(o->count, "1/", ""), number(u, sound_presets(ty[i])), join(o->count + 2, u, "");
+            for (int k = 0; k < 4; k++)
+                o->has[k] = 1, o->f[k] = o->main[k] = 0.3f + 0.15f * (float)(k * 3 % 4);
+        }
+    }
+    for (int i = pick - 1; i <= pick + 1; i++) {
+        const int x0 = 120 - SMALL / 2 + (i - pick) * (SMALL + 12);
+        const float dim = i == pick ? 0.0f : 0.55f;
+        if (i < 0 || i >= n)
             continue;
-        for (int y = 0; y < PLATE; y++)
-            for (int x = x0 < 0 ? -x0 : 0; x < PLATE && x0 + x < SCR; x++)
-                app_fb[(y0 + y) * SCR + x0 + x] = dim > 0.004f ? mix(p[y * PLATE + x], BACK, dim) : p[y * PLATE + x];
-        box(x0 - 1, y0 - 1, PLATE + 2, PLATE + 2, i == pick ? mix(WHITE, BACK, dim) : BACK);
+        gfx_small(small_face, i == pick ? &q : &side_[i > pick], x0, y0, dim, room);
+        box(x0 - 1, y0 - 1, SMALL + 2, SMALL + 2, i == pick ? WHITE : BACK);
     }
     centre(120, 176, DOODAD[ty[pick]].about[0], WHITE), centre(120, 188, DOODAD[ty[pick]].about[1], WHITE);
     for (int i = 0; i < n; i++)
@@ -1612,20 +1570,16 @@ static void draw_songs(void)
 {
     static float turn;
     const int n = shelf_count();
-    const float d = (float)tape_at - tape_cam;
     char t[24], u[8];
     float y;
-    tape_cam = d * d < 0.0001f ? (float)tape_at : tape_cam + d * 0.25f;
-    if (pl.on)
-        turn += (float)S->tempo * 0.000006f;
-    turn -= turn >= 1.0f ? 1.0f : 0.0f;
-    if (wood != 1) {                                           /* kept where the chooser keeps its faceplates: only one is in view */
-        shelf_back();
-        memcpy(thumb, app_fb + 17 * SCR, 173 * SCR * 2);
-        memset(thumb_of, 0, sizeof thumb_of);
-        wood = 1;
-    } else
-        memcpy(app_fb + 17 * SCR, thumb, 173 * SCR * 2);
+    if (gfx_first) {
+        const float d = (float)tape_at - tape_cam;
+        tape_cam = d * d < 0.0001f ? (float)tape_at : tape_cam + d * 0.25f;
+        if (pl.on)
+            turn += (float)S->tempo * 0.000006f;
+        turn -= turn >= 1.0f ? 1.0f : 0.0f;
+    }
+    shelf_back();
 #define SPINE 23.0f
 #define FACE 106.0f
     y = 105.0f - FACE * 0.5f - tape_cam * SPINE;           /* all the ones above are shut, but for the one it is on its way from */
@@ -1695,24 +1649,15 @@ static void draw_songs(void)
 static void draw_mix(void)
 {
     const int n = S->ndood, w = n < 4 ? 60 : SCR / n, x0 = (SCR - n * w) / 2;
-    uint32_t key = 2;
     char t[24], u[8];
-    for (int i = 0; i < n; i++)
-        key = key * 11 + (uint32_t)S->dood[i].type + 1;
-    if (wood != key) {
-        mixer_back(x0, w, n);
-        for (int i = 0; i < n; i++) {
-            int k = 0;
-            for (const char *q = TI(i).title; q[k] && k < (w - 4) / 6; k++)
-                t[k] = q[k];
-            t[k] = 0;
-            mixer_tape(x0 + i * w, w, t, TI(i).rgb);
-        }
-        memcpy(thumb, app_fb + 17 * SCR, 173 * SCR * 2);
-        memset(thumb_of, 0, sizeof thumb_of);
-        wood = key;
-    } else
-        memcpy(app_fb + 17 * SCR, thumb, 173 * SCR * 2);
+    mixer_back(x0, w, n);
+    for (int i = 0; i < n; i++) {
+        int k = 0;
+        for (const char *q = TI(i).title; q[k] && k < (w - 4) / 6; k++)
+            t[k] = q[k];
+        t[k] = 0;
+        mixer_tape(x0 + i * w, w, t, TI(i).rgb);
+    }
     clip(0, 17, SCR, 190);
     for (int i = 0; i < n; i++) {
         const float g = (float)S->dood[i].level * 0.01f, hit = sound_audible(i) ? sound_hit[i] * g : 0.0f;
@@ -1747,6 +1692,7 @@ static void draw_mix(void)
         }
     }
 }
+static void draw(void);
 void app_frame(uint32_t ms)
 {
     now_ms += ms;
@@ -1772,7 +1718,10 @@ void app_frame(uint32_t ms)
         quiet_ms = 0;
     } else if (changes != kept && (quiet_ms += ms) > 1000)
         keep();
-    clip(0, 0, SCR, SCR);
+    gfx_frame(draw, app_spare.px, V.page == PG_PANEL || V.page == PG_PICK ? app_most : 0);
+}
+static void draw(void)
+{
     if (V.page == PG_PANEL || V.page == PG_PICK || V.page == PG_SONGS || V.page == PG_MIX) {
         V.page == PG_PANEL ? draw_panel() : V.page == PG_MIX ? draw_mix() : V.page == PG_PICK ? draw_pick() : draw_songs();
         return;
