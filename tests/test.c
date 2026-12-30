@@ -280,9 +280,6 @@ static void t_faces(void)
             app_key(7, 1), app_frame(17), app_key(7, 0), step(EN_SELECT, 1);
         }
         CHECK(memcmp(was, app_fb, sizeof was), "faceplate %d shows its knobs", ty);
-        memcpy(was, app_fb, sizeof was), tap(B_GLO), app_frame(17);
-        CHECK(memcmp(was, app_fb, sizeof was) && app_view.page == PG_PANEL, "GLO shows the character %d", ty);
-        tap(B_GLO);
     }
 }
 static void t_doodads(void)
@@ -446,7 +443,7 @@ int main(int argc, char **argv)
         app_song_changed(), shot("build/s0.ppm"), step(EN_SELECT, 2), go(2), step(EN_ALGO, 4), shot("build/s1.ppm");
         go(0), step(EN_SELECT, 3), shot("build/s2.ppm"), step(EN_SELECT, -1), tap(B_HOME), shot("build/s3.ppm"), tap(B_HOME);
         go(3), idle(400), step(EN_ALGO, 1 + count_clip(app_view.scene, 3)), shot("build/s4.ppm");
-        step(EN_ALGO, 4), shot("build/s5.ppm"), tap(B_HOME), app_song_changed();
+        step(EN_ALGO, 4), shot("build/s5.ppm"), app_enc(EN_ALGO, 3), idle(120), shot("build/s6.ppm"), step(EN_ALGO, 9), shot("build/s7.ppm"), tap(B_HOME), app_song_changed();
         for (int n = 5; n < 9; n += 3) {                   /* the map with more doodads, a clip being copied */
             app_boot(), song_demo(&app_song);
             while (app_song.ndood < n) dood_init(&app_song.dood[app_song.ndood], app_song.ndood), song_add_dood(&app_song);

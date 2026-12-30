@@ -10,6 +10,8 @@ It runs in a browser. It does not run on the FM-1 yet.
 
 ## Try it
 
+Play it at <https://goodgord.github.io/doodads/>. To run it on your own computer instead, read on.
+
 On a Mac, with clang, Python 3 and Rust installed:
 
 ```bash
@@ -49,7 +51,6 @@ A new song starts with the first four. A song holds up to eight, with at most tw
   what was there and takes the same length. It works on the HOME page and zoomed in. Drums only copy to drums.
 - Turning right past the last doodad opens the chooser. SEL adds the doodad on screen and HOME cancels.
 - A tap on SEL opens a doodad, with its sounds and all its knobs. ENV, LFO and FX open it at those knobs.
-  GLO switches between its faceplate and its character.
 - A slow turn of ALGORITHM goes through a clip's notes, then on to the next doodad. A quick spin skips the notes. The four
   knobs change the highlighted note's pitch, start, length and loudness, and SEQ removes it.
 - A copy has its own notes, so changing it does not change the original.
@@ -66,7 +67,7 @@ Both need clang and Python 3. The browser build also needs a WebAssembly linker,
 | `core/player.c` | playing and recording |
 | `core/sound.c` | LOOM-8's engines, kit, delay, reverb and master, connected to the player |
 | `core/app.c` | the controls and the 240 x 240 screen |
-| `core/gfx.c`, `core/art.c`, `core/face.c` | drawing, the doodads' characters and their faceplates |
+| `core/gfx.c`, `core/face.c` | drawing, and the doodads' faceplates |
 | `web/` | the browser page |
 | `vendor/loom/` | LOOM-8's sound code, unchanged. `tools/vendor_loom.sh` copies it from a LOOM-8 checkout |
 

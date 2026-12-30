@@ -22,7 +22,6 @@ static uint32_t tick_left;                                 /* sample time to the
 static uint32_t left;                                      /* samples of the last block not given out yet */
 static int ghost, ghost_src;                               /* the empty place below the last scene is in view; what SEL copies */
 static int pg_row, pick;                                   /* the doodad screen's page of knobs; the chooser's choice */
-static uint8_t cute;                                       /* GLO on the doodad screen: 1 the characters, 0 the faceplates */
 static uint32_t remove_ms;                                 /* SEQ pressed once on the doodad screen: until when a second counts */
 static struct { uint8_t on, pitch; uint16_t at; } nt;      /* the highlighted note in the clip in view */
 static uint32_t nt_edit_ms, move_ms;                       /* the last turn of a run that one undo takes back, 0 none */
@@ -515,10 +514,6 @@ void app_button(int b, int down)
         if (V.page != PG_PICK && V.page != PG_PANEL)
             carry_clip();
         break;
-    case B_GLO:
-        if (V.page == PG_PANEL)
-            cute ^= 1;
-        break;
     case B_ENV:
         open_page("envelope");
         break;
@@ -935,12 +930,7 @@ static void draw_map(void)
     const int pitch = S->ndood < 5 ? 45 : 180 / S->ndood, w = pitch - 3;
     for (int tr = 0; tr < S->ndood; tr++) {
         int n = 0;
-        if (S->ndood > 4) {                                /* no room for the titles: their pictures */
-            static const float v[4] = {0.4f, 0.5f, 0.5f, 0.4f};
-            art(S->dood[tr].type, (float)(60 + tr * pitch) + (float)w * 0.5f, 23.0f, 0.15f, sound_hit[tr], sound_last[tr], now_ms, v);
-            continue;
-        }
-        for (const char *q = TI(tr).title; q[n] && n < 7; n++)
+        for (const char *q = TI(tr).title; q[n] && n < (S->ndood > 4 ? w / 6 : 7); n++)   /* (the highlighted one is given in full above) */
             t[n] = q[n];
         t[n] = 0;
         centre(60 + tr * pitch + w / 2, 18, t, TI(tr).rgb);
@@ -1077,143 +1067,133 @@ static void draw_head(void)
     text(236 - len(t) * 6, 2, t, WHITE, 0);
 }
 /* ---- the doodad screen, and the chooser ---- */
-static void backdrop(uint16_t c)                           /* the doodad's colour, darker to the bottom */
+static void face_of(face_t *q, int t, int page)            /* what a doodad's faceplate shows */
 {
-    for (int y = 0; y < SCR; y += 4)
-        rect(0, y, SCR, 4, mix(mix(BACK, c, 0.42f), BACK, (float)y / 260.0f));
-}
-static void playing_mark(int x, int y)
-{
-    if (pl.on && pl.rec)
-        rect(x, y, 8, 8, RED);
-    else if (pl.on)
-        for (int i = 0; i < 9; i++)
-            rect(x + i, y + i / 2, 1, 9 - i / 2 * 2, WHITE);
-}
-static void main_knobs(int t, float v[4])
-{
-    for (int k = 0; k < 4; k++) {
-        int hi, a = sound_knob(t, 0, k, &hi);
-        v[k] = hi > 0 ? (float)a / (float)hi : 0.0f;
-    }
-}
-static void draw_face(void)
-{
-    static face_t q;
-    const int t = V.trk;
     char u[8];
-    cx = (float)t;
-    cy = (float)V.scene;
-    q.type = S->dood[t].type;
-    q.page = pg_row;
-    q.row = q.rows = 0;
+    q->type = S->dood[t].type;
+    q->page = page;
+    q->row = q->rows = 0;
     for (int p = 0; p < NPAGE; p++)
         if (sound_page(t, p))
-            q.row += p < pg_row, q.rows++;
-    join(q.title, sound_page(t, pg_row), "");
-    if (is_kit(S, t) && (pg_row == 1 || pg_row == 2))
-        join(q.title, sound_drum_title(sound_drum_sel), pg_row == 2 ? " mix" : "");
+            q->row += p < page, q->rows++;
+    join(q->title, sound_page(t, page), "");
+    if (is_kit(S, t) && (page == 1 || page == 2))
+        join(q->title, sound_drum_title(sound_drum_sel), page == 2 ? " mix" : "");
     for (int k = 0; k < 4; k++) {
-        int hi, v = sound_knob(t, pg_row, k, &hi);
-        q.has[k] = sound_has(t, pg_row, k);
-        q.f[k] = hi > 0 ? (float)v / (float)hi : 0.0f;
-        q.hot[k] = (int32_t)(knob_ms[k] - now_ms) > 0;
-        sound_knob_title(t, pg_row, k, q.label[k]);
-        sound_knob_text(t, pg_row, k, q.value[k]);
-        q.value[k][9] = 0;
+        int hi, v = sound_knob(t, page, k, &hi);
+        q->has[k] = sound_has(t, page, k);
+        q->f[k] = hi > 0 ? (float)v / (float)hi : 0.0f;
+        q->hot[k] = (int32_t)(knob_ms[k] - now_ms) > 0;
+        sound_knob_title(t, page, k, q->label[k]);
+        sound_knob_text(t, page, k, q->value[k]);
+        q->value[k][9] = 0;
     }
-    main_knobs(t, q.main);
-    q.preset = sound_preset_title(q.type, S->dood[t].preset);
-    number(u, S->dood[t].preset + 1), join(q.count, u, "/"), number(u, sound_presets(q.type)), join(q.count + len(q.count), u, "");
-    q.msg = (int32_t)(msg_until - now_ms) > 0 ? msg : 0;
-    q.hit = sound_hit[t] > 1.0f ? 1.0f : sound_hit[t];
-    q.last = is_kit(S, t) && q.hit < 0.03f ? sound_drum_sel : sound_last[t];
-    q.t = now_ms;
-    face(&q);
+    for (int k = 0; k < 4; k++) {
+        int hi, v = sound_knob(t, 0, k, &hi);
+        q->main[k] = hi > 0 ? (float)v / (float)hi : 0.0f;
+    }
+    q->preset = sound_preset_title(q->type, S->dood[t].preset);
+    number(u, S->dood[t].preset + 1), join(q->count, u, "/"), number(u, sound_presets(q->type)), join(q->count + len(q->count), u, "");
+    q->msg = (int32_t)(msg_until - now_ms) > 0 ? msg : 0;
+    q->hit = sound_hit[t] > 1.0f ? 1.0f : sound_hit[t];
+    q->last = is_kit(S, t) && q->hit < 0.03f ? sound_drum_sel : sound_last[t];
+    q->t = now_ms;
 }
 static void draw_panel(void)
 {
-    if (!cute) {
-        draw_face();
-        return;
-    }
-    const int t = V.trk, ty = S->dood[t].type;
-    const uint16_t c = DOODAD[ty].rgb;
-    char a[24], b[24];
-    float v[4], cam = (float)t - cx;
-    int row = 0, rows = 0;
-    cx = cam * cam < 0.0004f ? (float)t : cx + cam * 0.22f;
+    static face_t q;
+    cx = (float)V.trk;
     cy = (float)V.scene;
-    backdrop(c);
-    for (int i = 0; i < S->ndood; i++) {                   /* its neighbours pass by as you turn */
-        float x = 120.0f + ((float)i - cx) * 200.0f;
-        if (x < -100.0f || x > 340.0f)
-            continue;
-        main_knobs(i, v);
-        art(S->dood[i].type, x, 68.0f, 0.84f, sound_hit[i], sound_last[i], now_ms, v);
-    }
-    text(6, 2, DOODAD[ty].title, WHITE, 1);
-    playing_mark(226, 6);
-    /* the sound, in a little window */
-    rect(34, 117, 172, 16, BACK), box(33, 116, 174, 18, mix(c, BACK, 0.2f));
-    number(b, S->dood[t].preset + 1), join(a, b, "/"), number(b, sound_presets(ty)), join(a + len(a), b, "");
-    text(202 - len(a) * 6, 119, a, GREY, 0);
-    text(39, 119, sound_preset_title(ty, S->dood[t].preset), c, 0);
-    /* a page of knobs */
-    rect(0, 138, SCR, 74, mix(BACK, c, 0.16f));
-    for (int p = 0; p < NPAGE; p++)
-        if (sound_page(t, p))
-            row += p < pg_row, rows++;
-    join(a, sound_page(t, pg_row), "");
-    if (is_kit(S, t) && (pg_row == 1 || pg_row == 2))
-        join(a, a, ": "), join(a + len(a), sound_drum_title(sound_drum_sel), "");
-    centre(120, 140, a, WHITE);
-    for (int i = 0; i < rows; i++)
-        rect(228, 143 + i * 9, i == row ? 6 : 4, 6, i == row ? WHITE : DIM);
-    for (int k = 0; k < 4; k++) {
-        int hi, x = 30 + k * 60, val = sound_knob(t, pg_row, k, &hi);
-        float f = hi > 0 ? (float)val / (float)hi : 0.0f, an = 0.375f + f * 0.75f;
-        if (!sound_has(t, pg_row, k))
-            continue;
-        pen((float)x, 168.0f, 1.0f);
-        arc(0.0f, 0.0f, 14.5f, 14.5f, 0.375f, 1.125f, 2.5f, DIM);
-        if (f > 0.01f)
-            arc(0.0f, 0.0f, 14.5f, 14.5f, 0.375f, an, 2.5f, c);
-        disc(0.0f, 1.0f, 11.0f, BACK), disc(0.0f, 0.0f, 10.5f, (int32_t)(knob_ms[k] - now_ms) > 0 ? WHITE : mix(c, WHITE, 0.25f));
-        line(3.0f * sound_sin(an + 0.25f), 3.0f * sound_sin(an), 8.0f * sound_sin(an + 0.25f), 8.0f * sound_sin(an), 2.6f, BACK);
-        sound_knob_title(t, pg_row, k, a);
-        centre(x, 185, a, GREY);
-        sound_knob_text(t, pg_row, k, a);
-        a[9] = 0;
-        centre(x, 197, a, WHITE);
-    }
-    if ((int32_t)(msg_until - now_ms) > 0)
-        centre(120, 221, msg, WHITE);
-    else
-        centre(120, 221, "SEL back to notes   SEQ remove", GREY);
+    face_of(&q, V.trk, pg_row);
+    face(&q);
+}
+/* the chooser's faceplates, made smaller. The one in the middle is drawn afresh each frame. The others stay as they were */
+#define PLATE 152
+#define NTHUMB 4
+static uint16_t thumb[NTHUMB][PLATE * PLATE];
+static int8_t thumb_of[NTHUMB];                            /* the type in each, and 1 more */
+static void shrink(uint16_t *to)                           /* app_fb to PLATE square: each pixel the mean of what it covers */
+{
+    static uint8_t at[PLATE], w[PLATE][3];
+    if (!w[0][0])
+        for (int i = 0; i < PLATE; i++) {
+            const int a = i * SCR, b = a + SCR;            /* in 1/PLATE of a pixel */
+            int left = 256;
+            at[i] = (uint8_t)(a / PLATE);
+            for (int k = 0; k < 3; k++) {
+                const int p = (at[i] + k) * PLATE, lo = p > a ? p : a, hi = p + PLATE < b ? p + PLATE : b;
+                const int v = hi > lo ? ((hi - lo) * 256 + SCR / 2) / SCR : 0;
+                w[i][k] = (uint8_t)(v < left ? v : left);
+                left -= w[i][k];
+            }
+            w[i][0] = (uint8_t)(w[i][0] + left);
+        }
+    for (int j = 0; j < PLATE; j++)
+        for (int i = 0; i < PLATE; i++) {
+            uint32_t R = 0, G = 0, B = 0;
+            for (int y = 0; y < 3; y++)
+                for (int x = 0; x < 3; x++) {
+                    const uint32_t k = (uint32_t)w[j][y] * w[i][x];
+                    if (k) {
+                        const uint32_t c = app_fb[(at[j] + y) * SCR + at[i] + x];
+                        R += (c >> 11) * k, G += (c >> 5 & 63) * k, B += (c & 31) * k;
+                    }
+                }
+            *to++ = (uint16_t)((R + 32768) >> 16 << 11 | (G + 32768) >> 16 << 5 | (B + 32768) >> 16);
+        }
 }
 static void draw_pick(void)
 {
+    static face_t q;
     uint8_t ty[NTYPE];
     const int n = pick_types(ty), t = S->ndood;
     const uint16_t c = DOODAD[ty[pick]].rgb;
-    float d = (float)pick - px_, v[4] = {0.4f, 0.5f, 0.5f, 0.4f};
-    px_ = d * d < 0.0004f ? (float)pick : px_ + d * 0.22f;
-    backdrop(c);
-    centre(120, 4, "Choose a doodad", WHITE);
-    playing_mark(226, 6);
-    for (int i = 0; i < n; i++) {
-        float off = (float)i - px_, far = off < 0.0f ? -off : off;
-        float x = 120.0f + off * 128.0f;
-        if (x > -70.0f && x < 310.0f)
-            art(ty[i], x, 82.0f, far > 1.0f ? 0.55f : 1.0f - far * 0.45f, i == pick ? sound_hit[t] : 0.0f, sound_last[t], now_ms, v);
+    float d = (float)pick - px_;
+    px_ = d * d < 0.0001f ? (float)pick : px_ + d * 0.22f;
+    int todo = pick;                                       /* one faceplate a frame: one coming into view goes first */
+    for (int i = 0; i < n && thumb_of[pick % NTHUMB] == ty[pick] + 1; i++) {
+        const float off = ((float)i - px_) * (PLATE + 12);
+        if (off > -196.0f && off < 196.0f && thumb_of[i % NTHUMB] != ty[i] + 1)
+            todo = i;
     }
-    centre_big(120, 146, DOODAD[ty[pick]].title, c);
-    centre(120, 166, DOODAD[ty[pick]].about[0], WHITE), centre(120, 178, DOODAD[ty[pick]].about[1], WHITE);
+    {
+        const int i = todo;
+        if (i == pick)
+            face_of(&q, t, 0);
+        else {                                             /* not chosen yet: its first sound, the knobs anywhere */
+            char u[8];
+            memset(&q, 0, sizeof q);
+            q.type = ty[i];
+            q.rows = 5;
+            q.preset = sound_preset_title(ty[i], 0);
+            join(q.count, "1/", ""), number(u, sound_presets(ty[i])), join(q.count + 2, u, "");
+            for (int k = 0; k < 4; k++)
+                q.has[k] = 1, q.f[k] = q.main[k] = 0.3f + 0.15f * (float)(k * 3 % 4);
+        }
+        face(&q);
+        shrink(thumb[i % NTHUMB]);
+        thumb_of[i % NTHUMB] = (int8_t)(ty[i] + 1);
+    }
+    for (int y = 0; y < SCR; y += 4)                       /* the doodad's colour, darker to the bottom */
+        rect(0, y, SCR, 4, mix(mix(BACK, c, 0.30f), BACK, (float)y / 260.0f));
+    centre(120, 3, "Choose a doodad", WHITE);
+    for (int i = 0; i < n; i++) {
+        const float off = ((float)i - px_) * (PLATE + 12), far = off < 0.0f ? -off : off;
+        const int x0 = 120 - PLATE / 2 + (int)(off + 1000.5f) - 1000, y0 = 19;
+        const uint16_t *p = thumb[i % NTHUMB];
+        const float dim = far * (0.55f / (PLATE + 12));
+        if (x0 >= SCR || x0 + PLATE <= 0 || thumb_of[i % NTHUMB] != ty[i] + 1)
+            continue;
+        for (int y = 0; y < PLATE; y++)
+            for (int x = x0 < 0 ? -x0 : 0; x < PLATE && x0 + x < SCR; x++)
+                app_fb[(y0 + y) * SCR + x0 + x] = dim > 0.004f ? mix(p[y * PLATE + x], BACK, dim) : p[y * PLATE + x];
+        box(x0 - 1, y0 - 1, PLATE + 2, PLATE + 2, i == pick ? mix(WHITE, BACK, dim) : BACK);
+    }
+    centre(120, 176, DOODAD[ty[pick]].about[0], WHITE), centre(120, 188, DOODAD[ty[pick]].about[1], WHITE);
     for (int i = 0; i < n; i++)
-        rect(120 - n * 5 + i * 10, 198, i == pick ? 8 : 6, 3, i == pick ? c : DIM);
-    centre(120, 208, "Play the keys to try it", GREY);
-    centre(120, 222, "SEL add   HOME cancel", WHITE);
+        rect(120 - n * 5 + i * 10, 204, i == pick ? 8 : 6, 3, i == pick ? WHITE : DIM);
+    centre(120, 212, "Play the keys to try it", GREY);
+    centre(120, 225, "SEL add   HOME cancel", WHITE);
 }
 void app_frame(uint32_t ms)
 {

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* Drawing into app_fb: rectangles, text, and smooth-edged shapes for the doodads' pictures. */
+/* Drawing into app_fb: rectangles, text, and smooth-edged shapes, and the doodads' faceplates. */
 #ifndef GFX_H
 #define GFX_H
 #include "app.h"
@@ -41,7 +41,4 @@ typedef struct {
 } face_t;
 void face(const face_t *q);
 void face_warm(void);                                      /* draws every plate now, where there is memory to keep them */
-/* a doodad's picture about x, y, some 130 by 100 at scale 1: hit 1..0 as a note fades, last its pitch, t ms, v its main
- * knobs 0..1 */
-void art(int type, float x, float y, float scale, float hit, int last, uint32_t t, const float v[4]);
 #endif

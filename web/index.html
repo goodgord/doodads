@@ -54,7 +54,7 @@ canvas { width: 100%; aspect-ratio: 1; image-rendering: pixelated; display: bloc
   <li><b>Up and down</b> move between scenes. Down from the last one asks about a new scene: Shift (SEL) copies, Delete (SEQ) starts empty, up cancels.</li>
   <li><b>Left and right</b> step through the notes of a clip, then go on to the next doodad. Hold the key, or spin the ALGORITHM knob, to skip the notes.</li>
   <li><b>With a note highlighted</b> the four knobs set its pitch, start, length and loudness. Delete (SEQ) removes it.</li>
-  <li><b>Tap Shift</b> (SEL) to open the doodad: its sounds and all its knobs. Up and down change the page of knobs. Delete (SEQ) twice removes the doodad. <b>1</b> (GLO) switches between its faceplate and its character.</li>
+  <li><b>Tap Shift</b> (SEL) to open the doodad: its sounds and all its knobs. Up and down change the page of knobs. Delete (SEQ) twice removes the doodad.</li>
   <li><b>Right from the last doodad</b> opens the chooser. Play the keys to try one, Shift (SEL) to add it, Tab (HOME) to cancel.</li>
   <li><b>Enter</b> (REC) counts four beats, then records and loops. Press it again to stop recording and keep looping.</li>
   <li><b>Space</b> (PLAY) loops the scene in view. On the HOME page it plays from there to the end of the song. Press it again to stop.</li>
@@ -137,7 +137,7 @@ dial("right", "MASTER: volume", (n) => { master = Math.min(1.25, Math.max(0, mas
 for (let i = 0; i < 4; i++) dial("k4", "KNOB " + (i + 1), enc(3 + i));
 
 /* buttons, in the firmware's numbers */
-const BTN = [["HOME", 6, "tab"], ["EDIT", 4, "`"], ["SEL", 1, "shift"], ["SAVE", 7, "0"], ["SEQ", 9, "del"], ["ENV", 2, "7"], ["LFO", 3, "8"], ["FX", 0, "9"], ["GLO", 5, "1"], ["ARP", 8, "backspace"], ["PLAY", 10, "space"], ["REC", 11, "enter"], ["OCT -", 12, "["], ["OCT +", 13, "]"]];
+const BTN = [["HOME", 6, "tab"], ["EDIT", 4, "`"], ["SEL", 1, "shift"], ["SAVE", 7, "0"], ["SEQ", 9, "del"], ["ENV", 2, "7"], ["LFO", 3, "8"], ["FX", 0, "9"], ["ARP", 8, "backspace"], ["PLAY", 10, "space"], ["REC", 11, "enter"], ["OCT -", 12, "["], ["OCT +", 13, "]"]];
 const btnEl = {}, hold = new Map();
 const press = (i, on) => { btnEl[i].classList.toggle("on", on); send({ k: "button", i, on }); };
 for (const [t, i, key] of BTN) {
@@ -176,7 +176,7 @@ $("keys").onpointerdown = (e) => { e.preventDefault(); $("keys").setPointerCaptu
 $("keys").onpointermove = (e) => { if (under.has(e.pointerId)) slide(e); };
 $("keys").onpointerup = $("keys").onpointercancel = (e) => { const k = under.get(e.pointerId); if (k >= 0) note(k, false, e.pointerId); under.delete(e.pointerId); };
 
-const KB = { Digit0: 7, Digit1: 5, Digit7: 2, Digit8: 3, Digit9: 0, Tab: 6, Backquote: 4, ShiftLeft: 1, ShiftRight: 1, Delete: 9, Backspace: 8, Space: 10, Enter: 11, BracketLeft: 12, BracketRight: 13 };
+const KB = { Digit0: 7, Digit7: 2, Digit8: 3, Digit9: 0, Tab: 6, Backquote: 4, ShiftLeft: 1, ShiftRight: 1, Delete: 9, Backspace: 8, Space: 10, Enter: 11, BracketLeft: 12, BracketRight: 13 };
 const TURN = { ArrowLeft: [1, -1], ArrowRight: [1, 1], ArrowUp: [0, -1], ArrowDown: [0, 1], Minus: [2, -1], Equal: [2, 1] };
 addEventListener("keydown", (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey || !port) return;
