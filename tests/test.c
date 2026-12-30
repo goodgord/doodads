@@ -356,6 +356,55 @@ static int in_key(const song_t *s, int sc, int tr)         /* every note in the 
         ok &= s->note[i].at + s->note[i].len <= end && (kit ? s->note[i].pitch < NDRUM_ : write_scale(s->key) >> (s->note[i].pitch % 12) & 1);
     return ok;
 }
+static int chord_note(const song_t *s, int pitch, int deg) /* 0 no, 1 root, 2 third, 3 fifth */
+{
+    uint16_t in = write_scale(s->key);
+    int up = -1, at[7], home = (s->key - 1) / 2;
+    for (int i = 0; i < 12; i++) if (in >> ((home + i) % 12) & 1) at[++up] = (home + i) % 12;
+    for (int k = 0; k < 3; k++) if (pitch % 12 == at[(deg + 2 * k) % 7]) return k + 1;
+    return 0;
+}
+static void t_tunes(void)
+{
+    static song_t s;
+    int two = 0, start = 0, home = 0, range = 0, back = 0, many = 0, moves = 0, step = 0, still = 0, far = 0;
+    const int all = write_styles(D_CROONER);
+    CHECK(!strcmp(write_style(D_CROONER, all - 5), "tune") && !strcmp(write_style(D_CROONER, all - 1), "riff"), "the tunes are the last five styles");
+    for (int st = all - 5; st < all; st++)
+        for (int go = 0; go < 1500; go++) {
+            uint8_t deg[MAXBARS];
+            int n, a, bar = -1;
+            uint32_t beat[2] = {0, 0};
+            song_new(&s), dood_init(&s.dood[1], D_CROONER);
+            s.key = (uint8_t)(go % NKEYS + 1), s.scene[0].prog = (uint8_t)(go / 5 % NPROG + 1), s.scene[0].bars[1] = go % 3 ? 4 : 8;
+            s.scene[0].part[1] = (part_t){(uint8_t)(st + 1), (uint8_t)(go % 8 + 1), (uint8_t)(go % 9), (uint8_t)(go % 255 + 1), 0};
+            write_part(&s, 0, 1), write_chords(&s, 0, deg), a = song_clip(&s, 0, 1, &n);
+            for (int i = a; i < a + n; i++) {
+                const note_t *q = &s.note[i];
+                if (q->at % BAR == 0) start += !chord_note(&s, q->pitch, deg[q->at / BAR]);
+                if (q->at / BAR == 0) beat[0] |= 1u << q->at / T16;
+                if (q->at / BAR == 2) beat[1] |= 1u << (q->at - 2 * BAR) / T16;
+                range += q->pitch < 57 || q->pitch > 91, bar = q->at / BAR;
+                if (i > a) {
+                    const int d = abs(q->pitch - s.note[i - 1].pitch);
+                    two += q->at < s.note[i - 1].at + s.note[i - 1].len, moves++, step += d == 1 || d == 2, still += !d, far += d > 12;
+                }
+            }
+            const int k = chord_note(&s, s.note[a + n - 1].pitch, deg[bar]);
+            home += k != 1 && k != 2;
+            if (go % 9 < 7) many++, back += beat[0] == beat[1];
+        }
+    CHECK(!two && !range, "a tune is one note at a time, where a voice could sing it (%d, %d)", two, range);
+    CHECK(!start && !home, "bars start on the chord, and the last note is its root or third (%d, %d)", start, home);
+    CHECK(back == many, "the first bar's rhythm comes back in the third: %d of %d", back, many);
+    CHECK(step * 100 > moves * 45 && still * 100 < moves * 20 && far * 200 < moves, "mostly by step (%d%%), seldom the same note (%d%%) or a big leap (%d)", step * 100 / moves, still * 100 / moves, far);
+    boot(), dood_init(&app_song.dood[2], D_CROONER), app_song_changed(), go(2), tap(B_LFO), tap(B_SEL);
+    CHECK(app_song.scene[0].part[2].style == all - 4, "Crooner starts with a tune");
+    app_song.scene[0].part[2].style = 0;
+    CHECK(write_style_of(&app_song, 0, 2) == 0, "but one written before there were tunes is still pads");
+    go(3), app_enc(EN_K1, -1);
+    CHECK(app_song.scene[0].part[3].style == all, "the style knob goes round: left from pads is a riff");
+}
 static void t_write(void)
 {
     static song_t s, was;
@@ -760,7 +809,7 @@ int main(int argc, char **argv)
 {
     int all = argc < 2;
     if (all || !strcmp(argv[1], "logic")) t_song(), t_record(), t_scenes(), t_notes(), t_copy(), t_move(), t_faces(), t_doodads(), t_old(), t_shelf(), t_length(), t_clear(), t_new(), t_round(), t_play(), t_save();
-    if (all || !strcmp(argv[1], "write")) t_write();
+    if (all || !strcmp(argv[1], "write")) t_write(), t_tunes();
     if (all || !strcmp(argv[1], "mixer")) t_mixer();
     if (all || !strcmp(argv[1], "heard1")) t_heard(0, 3);
     if (all || !strcmp(argv[1], "heard2")) t_heard(3, 6);
@@ -789,6 +838,13 @@ int main(int argc, char **argv)
         go(3), tap(B_SEL), tap(B_EDIT), idle(2000), shot("build/w4.ppm"), tap(B_LFO), shot("build/w5.ppm");
         tap(B_PLAY), run(9), wav("build/written.wav", 9 * 44100), tap(B_PLAY), idle(400), app_enc(EN_SELECT, 1), shot("build/w6.ppm");
         boot(), go(2), idle(3000), shot("build/w7.ppm");
+        for (int st = 0; st < 5; st++) {                   /* each kind of tune over the other parts */
+            boot(), dood_init(&app_song.dood[2], st & 1 ? D_TWANGER : D_CROONER), app_song_changed();
+            for (int t = 0; t < 4; t++) app_song.scene[0].part[t].style = t == 2 ? (uint8_t)(write_styles(D_CROONER) - 4 + st) : 0, app_song.scene[0].part[t].seed = (uint8_t)(st * 31 + 9), write_part(&app_song, 0, t);
+            char f[32];
+            go(2), tap(B_LFO), snprintf(f, sizeof f, "build/u%d.ppm", st), shot(f), tap(B_PLAY), run(9);
+            snprintf(f, sizeof f, "build/tune%d.wav", st), wav(f, 9 * 44100);
+        }
         for (int n = 5; n < 9; n += 3) {                   /* the map with more doodads, a clip being copied */
             boot(), song_demo(&app_song);
             while (app_song.ndood < n) dood_init(&app_song.dood[app_song.ndood], app_song.ndood), song_add_dood(&app_song);

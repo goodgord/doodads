@@ -518,6 +518,7 @@ static void write_new(void)                                /* a new version, in 
     part_t *p = &S->scene[V.scene].part[V.trk];
     const int chords = S->dood[V.trk].type == D_FISTFUL && S->dood[V.trk].knob[0] == 255;
     remember();
+    p->style = (uint8_t)(write_style_of(S, V.scene, V.trk) + 1);
     seed = (uint8_t)(seed * 5 + 77 + (now_ms & 0xFC));     /* (one not heard just now) */
     p->seed = (uint8_t)(seed && seed != p->seed ? seed : p->seed % 255 + 1);
     if (!write_part(S, V.scene, V.trk)) {
@@ -545,7 +546,10 @@ static void write_turn(int k, int n)
     part_ms = now_ms | 1;
     if (!chords) {
         if (k == 0)
-            p->style = (uint8_t)(lim(write_style_of(S, V.scene, V.trk) + n, 0, write_styles(S->dood[V.trk].type) - 1) + 1);
+        {                                                  /* round and round */
+            const int all = write_styles(S->dood[V.trk].type);
+            p->style = (uint8_t)(((write_style_of(S, V.scene, V.trk) + n) % all + all) % all + 1);
+        }
         else if (k == 1)
             p->busy = (uint8_t)lim(p->busy + n, 1, 8);
         else

@@ -70,7 +70,9 @@ A new song starts with the first four. A song holds up to eight, with at most tw
   EDIT switches the knobs to the doodad's sound, and back. SEQ twice clears the clip.
 - LFO opens the part writer for the clip in view. SEL writes a part, and SEL again writes another. ARP goes back to the last
   one. The knobs set its style, how busy it is and how varied it is. Thumper writes beats, Squelcher writes basslines, and
-  the others write chords, arpeggios or simple basslines. Fistful writes one key for each chord. LFO again closes it.
+  the others write tunes, chords, arpeggios or simple basslines. Fistful writes one key for each chord. LFO again closes it.
+- There are five kinds of tune: tune, hook, slow tune, answers and riff. They follow the scene's chords. The style knob goes
+  round, so turning left from the first style reaches them.
 - EDIT in the part writer shows the song's key and scale, and the scene's chords. The first tune in a song chooses the key.
   Chords can come from a list of 12 progressions, or follow what you played. Written parts change to fit a new key or new
   chords. Notes you played or changed yourself stay as they are, until you press SEL on that clip.
@@ -96,7 +98,6 @@ Both need clang and Python 3. The browser build also needs a WebAssembly linker,
 
 ## Not done yet
 
-- The part writer does not write melodies.
 - The FM-1 build. The core uses the FM-1's own buttons, encoders, keys and screen size, but its memory and processor use
   on the FM-1 have not been measured.
 - One of LOOM-8's 11 kits, Twill, is left out. It uses sampled 909 cymbals, which this build does not carry.

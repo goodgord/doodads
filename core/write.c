@@ -170,18 +170,31 @@ static const comp_t COMP[] = {
     {"arp mixed", 90, 4, BROKEN, "9594959495949594"},
 };
 #define NCOMP ((int)(sizeof COMP / sizeof *COMP))
+/* tunes: 9 is the idea itself, the rest are notes put in between as it gets busier. reply: the bars that answer, 0 as the others */
+typedef struct { const char *title; uint8_t gate, most, five; const char *on[4], *reply; } tune_t;   /* five: keeps mostly to five notes of the scale */
+static const tune_t TUNE[] = {
+    {"tune", 88, 6, 0, {"9...9.5.9...7.4.", "9.5.9...7.5.9.4.", "9.....5.9.5.9...", "9..6..9.4.9...5."}, 0},
+    {"hook", 70, 4, 1, {"9..9..9.....5.4.", "..9.9.9...5.4...", "9.9...9..9..5...", "9..9.5..9.4....."}, 0},
+    {"slow tune", 96, 12, 0, {"9.......6...5...", "9.....5.8.....4.", "9...........7.5.", "9...5...9.....4."}, 0},
+    {"answers", 85, 6, 0, {"9.5.9...7.5.9...", "..9.9.5.9...7.4.", "9..6..9...9.5...", "9...9.9.5.9...4."}, "9.....5.3......."},
+    {"riff", 60, 3, 1, {"9.69.5.9.6.9.5.4", "9..95.9.69..6.5.", "96.9..9.5.96..4.", "9.9.6.99..5.6.4."}, 0},
+};
+#define NTUNE ((int)(sizeof TUNE / sizeof *TUNE))
 #define NLOW 3                                             /* the first basslines, for doodads that also play chords */
 static const char *const LOW[NLOW] = {"bass long", "bass 8ths", "bass off"};
-static const uint8_t START[NTYPE] = {0, 1, 7, 0, 0, 2, 8, 5, 0, 0};     /* the style each doodad starts with */
+static const uint8_t START[NTYPE] = {0, 1, 7, 0, 0, 2, 8, 5, NCOMP + NLOW, 0};     /* the style each doodad starts with */
 
-int write_styles(int ty) { return ty == D_THUMPER ? NBEAT : ty == D_SQUELCHER ? NBASS : ty == D_FISTFUL ? BROKEN + 1 : NCOMP + NLOW; }
+int write_styles(int ty) { return ty == D_THUMPER ? NBEAT : ty == D_SQUELCHER ? NBASS : ty == D_FISTFUL ? BROKEN + 1 : NCOMP + NLOW + NTUNE; }      /* (saved by number: a new one goes last) */
 const char *write_style(int ty, int i)
 {
-    return ty == D_THUMPER ? BEAT[i].title : ty == D_SQUELCHER ? BASS[i].title : i < NCOMP ? COMP[i].title : LOW[i - NCOMP];
+    return ty == D_THUMPER ? BEAT[i].title : ty == D_SQUELCHER ? BASS[i].title : i < NCOMP ? COMP[i].title
+         : i < NCOMP + NLOW ? LOW[i - NCOMP] : TUNE[i - NCOMP - NLOW].title;
 }
 int write_style_of(const song_t *s, int sc, int tr)
 {
     const int ty = s->dood[tr].type, st = s->scene[sc].part[tr].style;
+    if (!st && ty == D_CROONER && s->scene[sc].part[tr].seed)       /* written when it started with pads, and that was not saved */
+        return 0;
     return st && st <= write_styles(ty) ? st - 1 : START[ty];
 }
 
@@ -318,6 +331,123 @@ static void chords(const part_t *p, const comp_t *q, int bars, int key, const ui
         }
     }
 }
+/* ---- tunes. A pitch here is a step of the scale: 0 the key's first note, 7 the same an octave up ---- */
+static int scale_note(int home, int minor, int m)          /* (m can be a little below the key's first note) */
+{
+    const int k = m + 21;
+    return home + (k / 7 - 3) * 12 + STEP[minor][k % 7];
+}
+static int in_chord(int m, int d) { const int k = ((m - d) % 7 + 7) % 7; return k == 0 || k == 2 || k == 4; }
+static int to_chord(int m, int d, int from, int end)       /* the nearest note of the chord, the one further from from if there are two. end: not its fifth */
+{
+    const int side = from < m ? 1 : -1;
+    for (int k = 0; k < 7; k++)
+        for (int j = 0; j < 2; j++) {
+            const int t = m + (j ? -k : k) * side;
+            if (in_chord(t, d) && !(end && ((t - d) % 7 + 7) % 7 == 4))
+                return t;
+        }
+    return m;
+}
+static void idea(const part_t *p, const tune_t *q, const char *on, int which, int d, int low, int m[16])
+{
+    int at = low + 1 + (int)(chance(p->seed, 20, which, 0) * 8 >> 8), dir = chance(p->seed, 21, which, 0) < 128 ? 1 : -1, first = -1, last = -1;
+    at = to_chord(at, d, at, 0);
+    for (int i = 0; i < 16; i++) {                         /* mostly by step. A leap turns back afterwards */
+        const int c = (int)chance(p->seed, 22 + which, i, 0);
+        if (on[i] != '9')
+            continue;
+        if (first < 0)
+            first = i;
+        else if (c >= (q->five ? 80 : 40)) {
+            const int leap = c > 215 - p->varied * 8;
+            at += dir * (leap ? 2 + (c & 1) : 1);
+            if (leap || chance(p->seed, 26 + which, i, 0) < 60)
+                dir = -dir;
+        }
+        if (at > low + 9)
+            at = low + 8, dir = -1;
+        if (at < low)
+            at = low + 1, dir = 1;
+        m[i] = at;
+    }
+    for (int i = 0; i < 16; i++) {                         /* the ones in between lead from one to the next */
+        int to = i;
+        if (on[i] == '9')
+            last = i;
+        if (on[i] == '9' || on[i] == '.')
+            continue;
+        while (to < 16 && on[to] != '9')
+            to++;
+        const int a = m[last < 0 ? first : last], b = m[to < 16 ? to : first], ia = last < 0 ? 0 : last, up = chance(p->seed, 30 + which, i, 0) < 128 ? 1 : -1;
+        const int away = b > a ? b - a : a - b;
+        m[i] = away < 2 ? a + (away ? (b > a ? -1 : 1) : up) : a + (b - a) * (i - ia) / (to - ia);
+        if (away > 1 && m[i] == a)
+            m[i] += b > a ? 1 : -1;
+    }
+}
+static void tune(const part_t *p, const tune_t *q, int bars, int key, const uint8_t *deg)
+{
+    static struct { int at, len, m, d, must; } n[16 * MAXBARS];
+    const int minor = (key - 1) & 1, home = near(scale_pc(key, 0), 60), pick = (int)(chance(p->seed, 19, 0, 0) >> 6);
+    int low = 0, c = 0;
+    while (scale_note(home, minor, low) < 64)
+        low++;
+    for (int b = 0; b < bars; b++) {
+        /* 0 the idea, 1 a second one, 2 the end of a phrase, which starts as the idea did, 3 a third */
+        const int end = bars > 1 && (b % 4 == 3 || b == bars - 1), which = end ? 2 : b % 4 == 1 && p->varied > 2 ? 1 : b % 4 == 2 && p->varied > 6 ? 3 : 0;
+        const char *on = q->reply && b & 1 ? q->reply : q->on[(pick + (which == 3 || (which == 1 && p->varied > 4))) & 3];
+        const int src = which == 1 ? 1 : which == 3 ? 2 : 0, from = c;
+        int m[16];
+        idea(p, q, on, src, deg[src < bars ? src : 0], low, m);
+        for (int i = 0; i < (end ? 9 : 16); i++)
+            if (plays(p, on[i], 20 + src, i, src))
+                n[c].at = b * 16 + i, n[c].m = m[i], n[c].d = deg[b], n[c++].must = 0;
+        if (end && c > from)
+            n[c - 1].must = b == bars - 1 ? 2 : 1;
+    }
+    for (int i = 0; i < c; i++) {
+        const int gap = (i + 1 < c ? n[i + 1].at : bars * 16) - n[i].at, step = n[i].at % 16, most = n[i].must ? 8 : q->most;
+        n[i].len = gap < most ? gap : most;
+        n[i].must = n[i].must ? n[i].must : step == 0 || n[i].len > 5 || (step == 8 && n[i].len > 1);
+        if (i && n[i].m - n[i - 1].m > 5)
+            n[i].m = n[i - 1].m + 4;
+        if (i && n[i - 1].m - n[i].m > 5)
+            n[i].m = n[i - 1].m - 4;
+        if (q->five && !n[i].must && !in_chord(n[i].m, n[i].d)) {
+            const int k = (n[i].m + 21) % 7;
+            n[i].m += minor ? (k == 1 ? -1 : k == 5 ? 1 : 0) : k == 3 ? -1 : k == 6 ? 1 : 0;
+        }
+        if (n[i].must)
+            n[i].m = to_chord(n[i].m, n[i].d, i ? n[i - 1].m : n[i].m, n[i].must == 2);
+        if (i > 1 && n[i].must < 2 && n[i].m == n[i - 1].m && n[i].m == n[i - 2].m && (!q->five || (i > 2 && n[i].m == n[i - 3].m))) {
+            const int up = n[i].m < low + 5 ? 1 : -1;      /* not the same note over and over */
+            n[i].m = to_chord(n[i].m + up, n[i].d, n[i].m, 0);
+        }
+    }
+    for (int i = c - 2; i > 0; i--) {                      /* a short note on its way to the next goes there by step */
+        const int was = n[i - 1].m, to = n[i + 1].m, by = to < was ? 1 : to > was ? -1 : n[i].m < to ? -1 : 1, m = to + by;
+        if (n[i].must || (in_chord(n[i].m, n[i].d) && (int)chance(p->seed, 34, n[i].at % 16, 0) > (q->five ? 60 : 150)))
+            continue;
+        if (m != was && m - was < 3 && was - m < 3)
+            n[i].m = m;
+    }
+    for (int again = 1; again;) {                          /* any other note outside the chord moves on by step, or it goes to the chord */
+        again = 0;
+        for (int i = 0; i < c; i++) {
+            const int by = i + 1 < c ? n[i + 1].m - n[i].m : 9, was = i ? n[i].m - n[i - 1].m : 0;
+            if (in_chord(n[i].m, n[i].d) || ((by == 1 || by == -1) && was < 4 && was > -4))
+                continue;
+            n[i].m = to_chord(n[i].m, n[i].d, i ? n[i - 1].m : n[i].m, 0);
+            again = 1;
+        }
+    }
+    for (int i = 0; i < c; i++) {
+        const int step = n[i].at % 16, m = n[i].m;
+        put(n[i].at * T16, n[i].len * T16 * (n[i].must > 0 && n[i].len > 5 ? 94 : q->gate) / 100, scale_note(home, minor, m),
+            (step % 8 == 0 ? 100 : step % 4 == 0 ? 94 : step & 1 ? 82 : 88) + (i && m > n[i - 1].m ? 5 : 0) + spread(chance(p->seed, 40, step, 0), 4));
+    }
+}
 static uint16_t sum(const song_t *s, int sc, int tr)       /* a clip's notes and length in one number */
 {
     int n, a = song_clip(s, sc, tr, &n);
@@ -372,6 +502,8 @@ int write_part(song_t *s, int sc, int tr)
         beat(p, st, bars);
     else if (ty == D_SQUELCHER)
         bassline(p, &BASS[st], bars, key, deg, 50, !strcmp(BASS[st].title, "acid"));     /* (it sounds two octaves down) */
+    else if (st >= NCOMP + NLOW)
+        tune(p, &TUNE[st - NCOMP - NLOW], bars, key, deg);
     else if (st >= NCOMP)
         bassline(p, &BASS[st - NCOMP], bars, key, deg, 33, 0);
     else
@@ -383,6 +515,7 @@ int write_part(song_t *s, int sc, int tr)
     for (int i = 0; i < nout; i++)
         song_add(s, sc, tr, out[i].at, out[i].len, out[i].pitch, out[i].vel);
     p->seed = p->seed ? p->seed : 1;
+    p->style = (uint8_t)(st + 1);
     write_stamp(s, sc, tr);
     return 1;
 }
