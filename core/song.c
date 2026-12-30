@@ -54,9 +54,9 @@ typedef struct {
     uint16_t nnote, made;
     note_t note[NNOTE];
 } song2_t;
-uint32_t song_size(uint32_t magic)
+uint32_t song_size(uint32_t magic, uint32_t w1)
 {
-    return magic == SONG_MAGIC ? sizeof(song1_t) : magic == SONG_MAGIC2 ? sizeof(song2_t) : magic == SONG_MAGIC3 ? sizeof(song_t) : 0;
+    return magic == SONG_MAGIC4 ? (w1 <= SONG_PACKED ? w1 : 0) : magic == SONG_MAGIC ? sizeof(song1_t) : magic == SONG_MAGIC2 ? sizeof(song2_t) : magic == SONG_MAGIC3 ? sizeof(song_t) : 0;
 }
 static int load2(song_t *s, const song2_t *o)
 {
@@ -75,9 +75,163 @@ static int load2(song_t *s, const song2_t *o)
     }
     return song_valid(s);
 }
+/* ---- packed: the doodads, scenes and notes in use, and a check at the end ----
+ * Numbers above 127 take two bytes, seven bits in each, the low ones first. */
+typedef struct { void (*put)(const uint8_t *, int); uint32_t n, sum; int k; uint8_t b[64]; } out_t;
+typedef struct { const uint8_t *p, *end; int bad; } in_t;
+static uint32_t add(uint32_t sum, int v) { return (sum ^ (uint32_t)v) * 16777619u; }
+static void w8(out_t *o, int v)
+{
+    o->n++;
+    if (!o->put)
+        return;
+    o->sum = add(o->sum, v & 255);
+    o->b[o->k++] = (uint8_t)v;
+    if (o->k == sizeof o->b)
+        o->put(o->b, o->k), o->k = 0;
+}
+static void w16(out_t *o, int v) { w8(o, v), w8(o, v >> 8); }
+static void w32(out_t *o, uint32_t v) { w16(o, (int)(v & 0xFFFF)), w16(o, (int)(v >> 16)); }
+static void wv(out_t *o, int v)
+{
+    if (v > 127)
+        w8(o, 128 | (v & 127)), v >>= 7;
+    w8(o, v);
+}
+static int r8(in_t *i) { return i->p < i->end ? *i->p++ : (i->bad = 1, 0); }
+static int r16(in_t *i) { const int a = r8(i); return a | r8(i) << 8; }
+static int rv(in_t *i) { const int a = r8(i); return a & 128 ? (a & 127) | r8(i) << 7 : a; }
+static const part_t PART0 = {0, 5, 4, 0, 0};
+_Static_assert(sizeof(dood_t) == 4 + 14 * 8, "a doodad: four bytes, and 112 that are 255 unless set");
+static void pack(out_t *o, const song_t *s, uint32_t size)
+{
+    int at = 0;
+    w32(o, SONG_MAGIC4), w32(o, size);
+    w16(o, s->tempo), w16(o, s->made), w8(o, s->nscene), w8(o, s->quant), w8(o, s->ndood), w8(o, s->word[0]), w8(o, s->word[1]);
+    w8(o, s->colour), w8(o, s->key), w8(o, s->ends);
+    for (int t = 0; t < s->ndood; t++) {                   /* which of its eights have something set, which in each, and those */
+        const uint8_t *d = (const uint8_t *)&s->dood[t], *q = d + 4;
+        uint8_t m[14] = {0};
+        int any = 0;
+        for (int i = 0; i < 112; i++)
+            if (q[i] != 255)
+                m[i / 8] |= (uint8_t)(1 << i % 8), any |= 1 << i / 8;
+        for (int i = 0; i < 4; i++)
+            w8(o, d[i]);
+        w16(o, any);
+        for (int i = 0; i < 14; i++)
+            if (m[i])
+                w8(o, m[i]);
+        for (int i = 0; i < 112; i++)
+            if (q[i] != 255)
+                w8(o, q[i]);
+    }
+    for (int c = 0; c < s->nscene; c++) {
+        const scene_t *q = &s->scene[c];
+        w8(o, q->repeats), w8(o, q->title), w8(o, q->prog);
+        for (int t = 0; t < s->ndood; t++) {               /* a clip's length, and 128 when the part writer has been at it */
+            const part_t *p = &q->part[t];
+            const int set = p->style != PART0.style || p->busy != PART0.busy || p->varied != PART0.varied || p->seed || p->sum;
+            w8(o, q->bars[t] | set << 7);
+            if (set)
+                w8(o, p->style), w8(o, p->busy), w8(o, p->varied), w8(o, p->seed), w16(o, p->sum);
+        }
+    }
+    for (int c = 0; c < s->nscene; c++)                    /* each clip: how many notes, then each one's distance from the last */
+        for (int t = 0; t < s->ndood; t++) {
+            int n = 0, was = 0, len = -1, vel = -1;
+            while (at + n < s->nnote && s->note[at + n].scene == c && s->note[at + n].trk == t)
+                n++;
+            wv(o, n);
+            for (; n; n--, at++) {
+                const note_t *q = &s->note[at];
+                const int as = q->len == len && q->vel == vel;      /* 128: as long and as loud as the one before */
+                wv(o, q->at - was), w8(o, q->pitch | as << 7);
+                if (!as)
+                    wv(o, q->len), w8(o, q->vel);
+                was = q->at, len = q->len, vel = q->vel;
+            }
+        }
+    w32(o, o->sum);
+}
+uint32_t song_pack(const song_t *s, void (*put)(const uint8_t *, int))
+{
+    out_t o = {0, 0, 0, 0, {0}};
+    uint32_t n;
+    pack(&o, s, 0);
+    n = o.n;
+    if (put) {
+        o.put = put, o.n = 0, o.sum = 2166136261u;
+        pack(&o, s, n);
+        if (o.k)
+            put(o.b, o.k);
+    }
+    return n;
+}
+static int unpack(song_t *s, const uint8_t *b, uint32_t n)
+{
+    in_t in = {b + 8, b + n - 4, 0}, *i = &in;
+    uint32_t sum = 2166136261u;
+    if (n < 24 || (b[4] | b[5] << 8 | b[6] << 16 | (uint32_t)b[7] << 24) != n)
+        return 0;
+    for (uint32_t k = 0; k < n - 4; k++)
+        sum = add(sum, b[k]);
+    if (sum != (b[n - 4] | b[n - 3] << 8 | b[n - 2] << 16 | (uint32_t)b[n - 1] << 24))
+        return 0;
+    song_new(s);
+    s->tempo = (uint16_t)r16(i), s->made = (uint16_t)r16(i), s->nscene = (uint8_t)r8(i), s->quant = (uint8_t)r8(i), s->ndood = (uint8_t)r8(i);
+    s->word[0] = (uint8_t)r8(i), s->word[1] = (uint8_t)r8(i), s->colour = (uint8_t)r8(i), s->key = (uint8_t)r8(i), s->ends = (uint8_t)r8(i);
+    if (s->ndood < 1 || s->ndood > MAXD || s->nscene < 1 || s->nscene > NSCENE)
+        return 0;
+    for (int t = 0; t < MAXD; t++) {
+        uint8_t *d = (uint8_t *)&s->dood[t], m[14] = {0};
+        int any;
+        dood_init(&s->dood[t], D_THUMPER);
+        if (t >= s->ndood)
+            continue;
+        for (int k = 0; k < 4; k++)
+            d[k] = (uint8_t)r8(i);
+        any = r16(i);
+        for (int k = 0; k < 14; k++)
+            if (any >> k & 1)
+                m[k] = (uint8_t)r8(i);
+        for (int k = 0; k < 112; k++)
+            if (m[k / 8] >> k % 8 & 1)
+                d[4 + k] = (uint8_t)r8(i);
+    }
+    for (int c = 0; c < s->nscene; c++) {
+        scene_t *q = &s->scene[c];
+        q->repeats = (uint8_t)r8(i), q->title = (uint8_t)r8(i), q->prog = (uint8_t)r8(i);
+        for (int t = 0; t < s->ndood; t++) {
+            const int v = r8(i);
+            part_t *p = &q->part[t];
+            q->bars[t] = v & 127;
+            if (v & 128)
+                p->style = (uint8_t)r8(i), p->busy = (uint8_t)r8(i), p->varied = (uint8_t)r8(i), p->seed = (uint8_t)r8(i), p->sum = (uint16_t)r16(i);
+        }
+    }
+    for (int c = 0; c < s->nscene; c++)
+        for (int t = 0; t < s->ndood; t++) {
+            int at = 0, len = 0, vel = 0;
+            for (int k = rv(i); k > 0 && !i->bad; k--) {
+                int pitch;
+                at += rv(i), pitch = r8(i);
+                if (!(pitch & 128))
+                    len = rv(i), vel = r8(i);
+                if (s->nnote >= NNOTE || at >= MAXBARS * BAR)
+                    return 0;
+                s->note[s->nnote++] = (note_t){(uint16_t)at, (uint16_t)len, (uint8_t)(pitch & 127), (uint8_t)vel, (uint8_t)c, (uint8_t)t};
+            }
+        }
+    return !i->bad && i->p == i->end && song_valid(s);
+}
 int song_load(song_t *s, const void *from, uint32_t n)
 {
     const song1_t *o = from;
+    if (n < 8)
+        return 0;
+    if (o->magic == SONG_MAGIC4)
+        return unpack(s, from, n);
     if (n == sizeof(song2_t) && o->magic == SONG_MAGIC2)
         return load2(s, from);
     if (n == sizeof *s) {

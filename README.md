@@ -57,7 +57,8 @@ A new song starts with the first four. A song holds up to eight, with at most tw
   reverb. SEL mutes it and SEQ solos it. More than one can be soloed. Mutes are saved with the song, and solos are not.
 - GLO shows all your songs as cassettes on a shelf. SELECT chooses one, SEL opens it, PLAY plays it, SAVE copies it, and SEQ
   twice removes it. ARP brings back the last one removed. KNOBS 1 and 2 change the two words of its title, and KNOB 3 its
-  colour. KNOB 4 sets whether the song loops or stops at its end. The empty tape at the end starts a new song. The shelf holds 32 songs.
+  colour. KNOB 4 sets whether the song loops or stops at its end. The empty tape at the end starts a new song. The shelf holds 32 songs, or
+  fewer if they are very large: it keeps to the 288 KB an FM-1 has room for. The demo song takes 4 KB of that.
 - A song is saved a second after each change, and when you open another one. There is no save button to remember.
 - SAVE copies one clip: press it on the clip, move to another place, and press it again. SEQ cancels. The copy replaces
   what was there and takes the same length. It works on the HOME page and zoomed in. Drums only copy to drums.

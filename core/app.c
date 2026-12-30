@@ -138,11 +138,14 @@ void app_song_changed(void)
     cx = cy = 0.0f;
 }
 /* ---- the shelf ---- */
-static void keep(void)
+static int keep(void)                                      /* 0: there is no room for it. It is tried again */
 {
-    if (changes != kept)
-        shelf_keep();
+    if (changes != kept && !shelf_keep()) {
+        say("No room. Remove a song to save", "");
+        return 0;
+    }
     kept = changes;
+    return 1;
 }
 void app_keep(void) { keep(); }
 static void deck_changed(void)                             /* another song is in the deck */
@@ -165,7 +168,8 @@ int app_add(const void *bytes, uint32_t n)
 {
     int at;
     player_stop();
-    keep();
+    if (!keep())
+        return 0;
     at = shelf_add(bytes, n, -1);
     if (!at || !shelf_open(at - 1))
         return 0;
@@ -178,8 +182,7 @@ int app_add_demo(void)
     uint8_t w0, w1, c;
     uint16_t made;
     player_stop();
-    keep();
-    if (!shelf_new())
+    if (!keep() || !shelf_new())
         return 0;
     w0 = S->word[0], w1 = S->word[1], c = S->colour, made = S->made;     /* (the demo song has no title of its own) */
     song_demo(S);
@@ -205,7 +208,8 @@ static int tape_in(void)
     if (slot == shelf_cur)
         return 1;
     player_stop();
-    keep();
+    if (!keep())
+        return 0;
     if (slot >= 0 ? !shelf_open(slot) : !shelf_new()) {
         say(slot >= 0 ? "This tape will not play" : "The shelf is full", "");
         return 0;
@@ -271,7 +275,8 @@ static int songs_button(int b)
             }
         }
         tape_at = at < shelf_count() ? at : shelf_count() - 1;
-        say("Removed. ARP brings it back", "");
+        if (keep())
+            say("Removed. ARP brings it back", "");
         return 1;
     case B_ARP:
         at = shelf_unremove();
@@ -1717,7 +1722,7 @@ void app_frame(uint32_t ms)
         seen_changes = changes;
         quiet_ms = 0;
     } else if (changes != kept && (quiet_ms += ms) > 1000)
-        keep();
+        keep(), quiet_ms = 0;
     gfx_frame(draw, app_spare.px, V.page == PG_PANEL || V.page == PG_PICK ? app_most : 0);
 }
 static void draw(void)

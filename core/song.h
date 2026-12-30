@@ -19,6 +19,9 @@
 #define SONG_MAGIC2 0x32444F44u         /* "DOD2": before the part writer */
 #define SONG_MAGIC3 0x33444F44u         /* "DOD3": a new one when the layout below changes. song_load reads them all */
 
+#define SONG_MAGIC4 0x34444F44u         /* "DOD4": a song as it is stored, packed (song_pack) */
+#define SONG_PACKED 15768               /* bytes the largest song packs to */
+
 typedef struct { uint16_t at, len; uint8_t pitch, vel, scene, trk; } note_t;   /* a drum's pitch is its sound, 0..10 */
 typedef struct { uint8_t style, busy, varied, seed; uint16_t sum; } part_t;    /* how a clip was written (write.c): style 0 not chosen, seed 0 never */
 typedef struct {
@@ -50,8 +53,9 @@ typedef struct {
 static inline int dood_pan(const dood_t *d) { return ((d->mix & 127) ^ 64) - 64; }
 
 void song_new(song_t *s);
-int song_load(song_t *s, const void *from, uint32_t n);           /* saved bytes, this layout or an older one; 0: not a song */
-uint32_t song_size(uint32_t magic);                               /* how many bytes a song that starts with it has, 0 not a song */
+int song_load(song_t *s, const void *from, uint32_t n);           /* stored bytes, packed or from an older version; 0: not a whole song */
+uint32_t song_size(uint32_t w0, uint32_t w1);                     /* how many bytes a stored song has, from its first eight: 0 not a song */
+uint32_t song_pack(const song_t *s, void (*put)(const uint8_t *, int));   /* what is in use, given to put a piece at a time; put 0: only counted. The bytes */
 static inline int is_kit(const song_t *s, int tr) { return s->dood[tr].type == D_THUMPER; }
 void dood_init(dood_t *d, int type);
 int song_add_dood(song_t *s);                                     /* dood[ndood], set up already, joins; 0: no room */

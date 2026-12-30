@@ -40,19 +40,19 @@ size_t strlen(const char *s)
 }
 #define EXPORT(n) __attribute__((export_name(#n)))
 static float out[2][128];
-static song_t store[NSONG + 1];                                /* the page has the lasting copy, in the browser's storage */
-static uint8_t there[NSONG + 1], fresh[NSONG + 1];
-int store_read(int i, song_t *to)
-{
-    if (there[i])
-        *to = store[i];
-    return there[i];
-}
-void store_write(int i, const song_t *s) { store[i] = *s, there[i] = fresh[i] = 1; }
-void store_remove(int i) { there[i] = 0, fresh[i] = 1; }
+static uint8_t store[NSONG + 1][SONG_PACKED];              /* the page has the lasting copy, in the browser's storage */
+static uint32_t size[NSONG + 1], put_n;
+static uint8_t fresh[NSONG + 1];
+static int put_to;
+const uint8_t *store_look(int i, uint32_t *n) { return (*n = size[i]) ? store[i] : 0; }
+void store_begin(int i, uint32_t n) { put_to = i, put_n = 0, size[i] = 0, (void)n; }
+void store_put(const uint8_t *b, int n) { memcpy(&store[put_to][put_n], b, (size_t)n), put_n += (uint32_t)n; }
+void store_end(void) { size[put_to] = put_n, fresh[put_to] = 1; }
+void store_remove(int i) { size[i] = 0, fresh[i] = 1; }
+void store_move(int a, int b) { memcpy(store[b], store[a], size[a]), size[b] = size[a], fresh[b] = 1, store_remove(a); }
 EXPORT(places) int w_places(void) { return NSONG; }
-EXPORT(store_at) song_t *w_store(int i) { return &store[i]; }
-EXPORT(store_has) int w_has(int i) { return there[i]; }
+EXPORT(store_at) uint8_t *w_store(int i) { return store[i]; }
+EXPORT(store_size) int w_has(int i) { return (int)size[i]; }
 EXPORT(store_fresh) int w_fresh(void)                      /* a place that changed since it was last asked, or -1 */
 {
     for (int i = 0; i < NSONG; i++)
@@ -84,7 +84,11 @@ EXPORT(screen_at) uint16_t *w_screen(void) { return screen; }
 EXPORT(song_bytes) int w_bytes(void) { return (int)sizeof app_song; }
 static _Alignas(4) uint8_t inbox[sizeof(song_t)];          /* saved bytes go here first: they may be an older layout */
 EXPORT(inbox_at) uint8_t *w_inbox(void) { return inbox; }
-EXPORT(store_put) void w_put(int i, int n) { there[i] = (uint8_t)song_load(&store[i], inbox, (uint32_t)n); }   /* the page put its copy in the inbox */
-EXPORT(size_of) int w_size(uint32_t magic) { return (int)song_size(magic); }
+EXPORT(store_load) void w_put(int i, int n)               /* the page put its copy in the inbox: packed here, if it is not yet */
+{
+    if (song_load(&app_spare.song, inbox, (uint32_t)n))
+        store_begin(i, 0), song_pack(&app_spare.song, store_put), store_end(), fresh[i] = 0;
+}
+EXPORT(size_of) int w_size(uint32_t w0, uint32_t w1) { return (int)song_size(w0, w1); }
 EXPORT(add) int w_add(int n) { return app_add(inbox, (uint32_t)n); }
 EXPORT(demo) int w_demo(void) { return app_add_demo(); }

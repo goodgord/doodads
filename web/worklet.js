@@ -6,7 +6,7 @@ class Doodads extends AudioWorkletProcessor {
     super();
     const e = this.e = new WebAssembly.Instance(new WebAssembly.Module(o.processorOptions.wasm), {}).exports;
     const { songs, deck, old, seed } = o.processorOptions;
-    for (const [i, b] of songs) if (i < e.places() && b.length <= e.song_bytes()) { this.mem(e.inbox_at(), b.length).set(b); e.store_put(i, b.length); }
+    for (const [i, b] of songs) if (i < e.places() && b.length <= e.song_bytes()) { this.mem(e.inbox_at(), b.length).set(b); e.store_load(i, b.length); }
     e.boot(seed, deck);
     if (old) this.add(old);
     this.t = 0; this.master = 0.8; this.gain = 0.8; this.deck = -1;
@@ -30,26 +30,27 @@ class Doodads extends AudioWorkletProcessor {
   }
   open(b) {                     // a file holds one song or several, one after another
     let n = 0, all = 0;
-    for (let i = 0, size; i < b.length || !all; i += size) {     // (older songs are shorter: each says which it is in its first four bytes)
+    for (let i = 0, size; i < b.length || !all; i += size) {     // (songs differ in length: the first eight bytes tell)
       all++;
-      size = i + 4 <= b.length ? this.e.size_of(b[i] | b[i + 1] << 8 | b[i + 2] << 16 | b[i + 3] << 24) : 0;
+      size = i + 8 <= b.length ? this.e.size_of(...[i, i + 4].map((k) => b[k] | b[k + 1] << 8 | b[k + 2] << 16 | b[k + 3] << 24)) : 0;
       if (!size || i + size > b.length) break;
       n += this.add(b.subarray(i, i + size));
     }
     this.port.postMessage({ opened: n, of: all });
   }
   save(all) {
-    const e = this.e, size = e.song_bytes(), list = [];
+    const e = this.e, list = [];
     e.keep();
     if (all) { for (let i = 0, s; i < e.places() && (s = e.nth(i)) >= 0; i++) list.push(s); } else list.push(e.deck());
-    const have = list.filter((s) => e.store_has(s)), file = new Uint8Array(have.length * size);
-    have.forEach((s, i) => file.set(this.mem(e.store_at(s), size), i * size));
+    const file = new Uint8Array(list.reduce((n, s) => n + e.store_size(s), 0));
+    let at = 0;
+    for (const s of list) { file.set(this.mem(e.store_at(s), e.store_size(s)), at); at += e.store_size(s); }
     const t = this.mem(e.title_at(), 24);
     this.port.postMessage({ file, title: all ? "All songs" : String.fromCharCode(...t.subarray(0, t.indexOf(0))) });
   }
   pass() {                      // what changed on the shelf goes to the page
     const e = this.e;
-    for (let i; (i = e.store_fresh()) >= 0;) this.port.postMessage({ place: i, song: e.store_has(i) ? this.mem(e.store_at(i), e.song_bytes()).slice() : null });
+    for (let i; (i = e.store_fresh()) >= 0;) this.port.postMessage({ place: i, song: e.store_size(i) ? this.mem(e.store_at(i), e.store_size(i)).slice() : null });
     if (e.deck() !== this.deck) this.port.postMessage({ deck: this.deck = e.deck() });
   }
   process(_, [out]) {

@@ -16,6 +16,7 @@ static tape_t tape[NSONG];
 #define other app_spare.song                               /* a song on its way past the deck */
 static int gone_slot = -1;
 static uint32_t dice = 1;
+#define SPARE 4                                            /* sectors kept free when a song is added: enough to write any song again */
 #define S (&app_song)
 
 static uint32_t roll(void)
@@ -41,6 +42,35 @@ static void look_at(int slot, const song_t *s)             /* what its tape says
     for (int i = 0; i < s->nscene; i++)
         beats += (uint32_t)song_scene_bars(s, i, -1) * s->scene[i].repeats * 4u;
     t->secs = (uint16_t)(s->nnote ? beats * 600u / s->tempo : 0);
+}
+static int sectors(int slot)
+{
+    uint32_t n;
+    return store_look(slot, &n) ? (int)SECTORS(n) : 0;
+}
+int shelf_room(void)                                       /* (the one removed last gives way to any other) */
+{
+    int n = NSECTOR;
+    for (int i = 0; i < NSONG; i++)
+        n -= sectors(i);
+    return n;
+}
+static int read(int slot, song_t *to)
+{
+    uint32_t n;
+    const uint8_t *b = store_look(slot, &n);
+    return b && song_load(to, b, n);
+}
+static int write(int slot, const song_t *s, int left)      /* left: sectors to be free afterwards. 0: no room */
+{
+    const uint32_t n = song_pack(s, 0);
+    const int need = (int)SECTORS(n), room = shelf_room();
+    if (need + left > room + sectors(slot))
+        return 0;
+    if (need > room - sectors(NSONG))
+        store_remove(NSONG), gone_slot = -1;
+    store_begin(slot, n), song_pack(s, store_put), store_end();
+    return 1;
 }
 static int spare(void)
 {
@@ -114,24 +144,23 @@ void shelf_title(int slot, char out[24])                   /* "Wobbly Otter", th
         n--;
     out[n] = 0;
 }
-void shelf_keep(void)
+int shelf_keep(void)
 {
     look_at(shelf_cur, S);
-    store_write(shelf_cur, S);
+    return write(shelf_cur, S, 0);
 }
 /* the song in the deck leaves it. One never written has nothing in it, and is gone */
 static void leave(void)
 {
-    if (tape[shelf_cur].used && !store_read(shelf_cur, &other))
+    if (tape[shelf_cur].used && !sectors(shelf_cur))
         tape[shelf_cur].used = 0;
 }
 int shelf_open(int slot)
 {
-    if (slot < 0 || slot >= NSONG || !store_read(slot, &other) || !song_valid(&other))
+    if (slot < 0 || slot >= NSONG || !read(slot, &other))
         return 0;
     leave();
-    if (!store_read(slot, S))
-        return 0;
+    *S = other;
     shelf_cur = slot;
     look_at(slot, S);
     return 1;
@@ -139,6 +168,8 @@ int shelf_open(int slot)
 int shelf_new(void)
 {
     int at;
+    if (shelf_room() <= SPARE)
+        return 0;
     leave();
     at = spare();
     if (at < 0)
@@ -157,11 +188,11 @@ void shelf_boot(uint32_t seed)
     gone_slot = -1;
     memset(tape, 0, sizeof tape);
     for (int i = 0; i < NSONG; i++)
-        if (store_read(i, &other) && song_valid(&other))
+        if (read(i, &other))
             look_at(i, &other);
     shelf_cur = 0;
     if (!shelf_new())
-        shelf_open(shelf_slot(NSONG - 1));
+        shelf_open(shelf_slot(shelf_count() - 1));
 }
 int shelf_copy(int slot)
 {
@@ -171,12 +202,13 @@ int shelf_copy(int slot)
         return 0;
     if (slot == shelf_cur)
         other = *S;
-    else if (!store_read(slot, &other))
+    else if (!read(slot, &other))
         return 0;
     w0 = other.word[0], w1 = other.word[1], c = other.colour;
     label(&other);
     other.word[0] = w0, other.word[1] = w1, other.colour = c;
-    store_write(at, &other);
+    if (!write(at, &other, SPARE))
+        return 0;
     look_at(at, &other);
     return at + 1;
 }
@@ -193,7 +225,8 @@ int shelf_add(const void *bytes, uint32_t n, int at)
         if (titled)
             other.word[0] = w0, other.word[1] = w1, other.colour = c;
     }
-    store_write(at, &other);
+    if (!write(at, &other, SPARE))
+        return 0;
     look_at(at, &other);
     return at + 1;
 }
@@ -202,11 +235,10 @@ int shelf_remove(int slot)
     const int at = shelf_index(slot);
     if (!tape[slot].used)
         return 0;
-    if (slot != shelf_cur && !store_read(slot, &other))
-        return 0;
-    store_write(NSONG, slot == shelf_cur ? S : &other);
-    gone_slot = slot;
-    store_remove(slot);
+    if (slot == shelf_cur)
+        shelf_keep();
+    gone_slot = sectors(slot) ? slot : -1;
+    store_move(slot, NSONG);
     tape[slot].used = 0;
     if (slot == shelf_cur) {
         const int n = shelf_count();
@@ -222,9 +254,9 @@ int shelf_unremove(void)
         return 0;
     if (tape[at].used)
         at = spare();
-    if (at < 0 || !store_read(NSONG, &other))
+    if (at < 0 || !read(NSONG, &other))
         return 0;
-    store_write(at, &other);
+    store_move(NSONG, at);
     look_at(at, &other);
     gone_slot = -1;
     return at + 1;
@@ -234,7 +266,7 @@ void shelf_turn(int slot, int k, int n)
     song_t *s = slot == shelf_cur ? S : &other;
     uint8_t *v = k < 2 ? &s->word[k] : &s->colour;
     const int m = k < 2 ? NWORD : NCOLOUR;
-    if (s == &other && !store_read(slot, s))
+    if (s == &other && !read(slot, s))
         return;
     if (k == 3)
         s->ends = n > 0;
@@ -242,5 +274,5 @@ void shelf_turn(int slot, int k, int n)
         *v = (uint8_t)(((*v % m + n) % m + m) % m);            /* round and round */
     look_at(slot, s);
     if (s == &other)
-        store_write(slot, s);
+        write(slot, s, 0);
 }

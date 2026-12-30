@@ -15,15 +15,24 @@ static int bad, count;
 #define CHECK(c, ...) do { count++; if (!(c)) { bad++; printf("FAIL %d: ", __LINE__); printf(__VA_ARGS__); puts(""); } } while (0)
 static song_t store[NSONG + 1];                                /* the shelf's places */
 static uint8_t there[NSONG + 1];
-int store_read(int i, song_t *to) { if (there[i]) *to = store[i]; return there[i]; }
-void store_write(int i, const song_t *s) { store[i] = *s, there[i] = 1; }
-void store_remove(int i) { there[i] = 0; }
+static uint8_t packed[NSONG + 1][SONG_PACKED];
+static uint32_t packed_n[NSONG + 1], put_n;
+static int put_to, wrong_n;
+const uint8_t *store_look(int i, uint32_t *n) { return (*n = packed_n[i]) ? packed[i] : 0; }
+void store_begin(int i, uint32_t n) { put_to = i, put_n = 0, packed_n[i] = n; }
+void store_put(const uint8_t *b, int n) { memcpy(&packed[put_to][put_n], b, (size_t)n), put_n += (uint32_t)n; }
+void store_end(void) { wrong_n += put_n != packed_n[put_to], there[put_to] = 1, wrong_n += !song_load(&store[put_to], packed[put_to], put_n); }
+void store_remove(int i) { there[i] = 0, packed_n[i] = 0; }
+void store_move(int a, int b)
+{
+    memcpy(packed[b], packed[a], packed_n[a]), packed_n[b] = packed_n[a], store[b] = store[a], there[b] = there[a], store_remove(a);
+}
 static uint16_t app_fb[SCR * SCR];                         /* the screen */
 void app_show(int x, int y, int w, int h, const uint16_t *px)
 {
     for (int j = 0; j < h; j++) memcpy(&app_fb[(y + j) * SCR + x], px + j * SCR, (size_t)w * 2);
 }
-static void boot(void) { memset(there, 0, sizeof there), app_boot(); }
+static void boot(void) { memset(there, 0, sizeof there), memset(packed_n, 0, sizeof packed_n), app_boot(); }
 static float L[44100 * 60], R[44100 * 60];
 static double run(double secs)                             /* render; the loudest sample */
 {
@@ -377,9 +386,101 @@ static void t_old(void)
           app_song.dood[2].preset == 2 && app_song.note[1].pitch == 60, "with everything in its place");
     CHECK(!app_add(&o, 500) && app_song.tempo == 1230, "anything else is refused, and the song stays");
 }
-static int same(const song_t *a, const song_t *b)          /* (what lies past the last note does not count) */
+static int same(const song_t *a, const song_t *b)          /* (what lies past the last note, scene and doodad does not count) */
 {
-    return !memcmp(a, b, offsetof(song_t, note)) && !memcmp(a->note, b->note, a->nnote * sizeof(note_t));
+    int ok = !memcmp(a, b, offsetof(song_t, dood)) && a->nnote == b->nnote && a->made == b->made && !memcmp(a->note, b->note, a->nnote * sizeof(note_t)) &&
+             !memcmp(a->dood, b->dood, a->ndood * sizeof(dood_t));
+    for (int i = 0; ok && i < a->nscene; i++) {
+        const scene_t *p = &a->scene[i], *q = &b->scene[i];
+        ok = p->repeats == q->repeats && p->title == q->title && p->prog == q->prog && !memcmp(p->bars, q->bars, a->ndood) &&
+             !memcmp(p->part, q->part, a->ndood * sizeof(part_t));
+    }
+    return ok;
+}
+static uint8_t bytes[SONG_PACKED + 64];
+static uint32_t nbytes;
+static void to_bytes(const uint8_t *b, int n) { memcpy(bytes + nbytes, b, (size_t)n), nbytes += (uint32_t)n; }
+static void any_song(song_t *s, int notes)                 /* everything anywhere in its range */
+{
+    song_new(s);
+    s->tempo = (uint16_t)(400 + rand() % 2001), s->made = (uint16_t)rand(), s->quant = (uint8_t)(rand() % NQ), s->key = (uint8_t)(rand() % 25);
+    s->ends = rand() & 1, s->word[0] = rand() & 31, s->word[1] = rand() & 31, s->colour = (uint8_t)(rand() % 10);
+    s->ndood = (uint8_t)(notes < NNOTE ? 1 + rand() % MAXD : MAXD), s->nscene = (uint8_t)(notes < NNOTE ? 1 + rand() % NSCENE : NSCENE);
+    for (int t = 0; t < s->ndood; t++) {
+        dood_init(&s->dood[t], rand() % NTYPE), s->dood[t].level = rand() & 127, s->dood[t].mix = (uint8_t)rand(), s->dood[t].preset = rand() & 15;
+        for (int i = 4; i < (int)sizeof(dood_t); i++) if (notes == NNOTE || rand() % 5 == 0) ((uint8_t *)&s->dood[t])[i] = (uint8_t)(rand() % (notes == NNOTE ? 255 : 256));
+    }
+    for (int i = 0; i < s->nscene; i++) {
+        s->scene[i].repeats = (uint8_t)(1 + rand() % 16), s->scene[i].title = (uint8_t)(rand() % NTITLE), s->scene[i].prog = (uint8_t)(rand() % 13);
+        for (int t = 0; t < s->ndood; t++) {
+            s->scene[i].bars[t] = (uint8_t)(1 + rand() % 16);
+            if (notes == NNOTE || rand() & 1) s->scene[i].part[t] = (part_t){(uint8_t)(1 + rand() % 200), (uint8_t)rand(), (uint8_t)rand(), (uint8_t)rand(), (uint16_t)rand()};
+        }
+    }
+    for (int i = 0; i < notes; i++) {
+        const int t = rand() % s->ndood;
+        song_add(s, rand() % s->nscene, t, rand() % (MAXBARS * BAR), 1 + rand() % (MAXBARS * BAR), rand() % (is_kit(s, t) ? 11 : 128), 1 + rand() % 127);
+    }
+}
+static void t_pack(void)
+{
+    static song_t a, b;
+    int wrong = 0, big = 0, let = 0;
+    srand(3);
+    for (int go = 0; go < 300; go++) {
+        any_song(&a, go < 20 ? NNOTE : rand() % 1500);
+        nbytes = 0, song_pack(&a, to_bytes);
+        wrong += nbytes != song_pack(&a, 0) || nbytes > SONG_PACKED || !song_valid(&a) || !song_load(&b, bytes, nbytes) || !same(&a, &b);
+        big = (int)nbytes > big ? (int)nbytes : big;
+        if (go % 10 == 0)                                  /* one bit wrong, or cut short: refused, whatever it is */
+            for (int k = 0; k < 40; k++) {
+                const uint32_t at = (uint32_t)rand() % nbytes;
+                bytes[at] ^= 1 << k % 8, let += song_load(&b, bytes, nbytes), bytes[at] ^= 1 << k % 8;
+                let += song_load(&b, bytes, at);
+            }
+    }
+    CHECK(!wrong, "%d songs of 300 do not come back as they were", wrong);
+    CHECK(!let, "%d damaged songs were let in", let);
+    printf("the largest of them packs to %d bytes, of %d at most\n", big, SONG_PACKED);
+    for (int go = 0; go < 20000; go++) {                   /* damage with the check made right again: no harm done */
+        static uint8_t c[400];
+        uint32_t sum = 2166136261u, n = 60 + (uint32_t)rand() % 300;
+        for (uint32_t i = 0; i < n; i++) c[i] = (uint8_t)(rand() % (rand() & 1 ? 256 : 6));
+        memcpy(c, "DOD4", 4), memcpy(c + 4, &n, 4), memcpy(c + 8, (uint8_t[]){0x4C, 4, 1, 0, (uint8_t)(1 + rand() % 3), 0, (uint8_t)(1 + rand() % 2)}, 7);
+        for (uint32_t i = 0; i < n - 4; i++) sum = (sum ^ c[i]) * 16777619u;
+        memcpy(c + n - 4, &sum, 4);
+        if (song_load(&b, c, n)) CHECK(song_valid(&b), "a song made of rubbish is let in only if it can be played");
+    }
+    song_new(&a), nbytes = 0, song_pack(&a, to_bytes), printf("a new song: %u bytes\n", nbytes);
+    song_demo(&a), nbytes = 0, song_pack(&a, to_bytes), printf("the demo song, %d notes: %u bytes\n", a.nnote, nbytes);
+}
+static void t_room(void)                                   /* a store filled by large songs */
+{
+    static song_t a;
+    int n = 0;
+    boot(), srand(8), any_song(&a, NNOTE), nbytes = 0, song_pack(&a, to_bytes);
+    while (app_add(bytes, nbytes)) n++;
+    CHECK(n == (NSECTOR - 4) / 4 && shelf_room() == 4 && shelf_count() == n, "%d of the largest songs fit, %d sectors left", n, shelf_room());
+    CHECK(!app_add_demo() && shelf_count() == n && song_valid(&app_song), "then the shelf is full");
+    tap(B_GLO), step(EN_SELECT, 40), tap(B_SEL);
+    CHECK(shelf_count() == n && app_view.page == PG_SONGS, "for a new song too");
+    tap(B_GLO), app_enc(EN_K3, 1), idle(1500);
+    a = app_song;
+    CHECK(same(&store[shelf_cur], &a), "a change to a song is still saved");
+    tap(B_GLO), step(EN_SELECT, -40), tap(B_SEQ), tap(B_SEQ), tap(B_ARP);
+    CHECK(shelf_count() == n, "and one removed comes back");
+    tap(B_SEQ), tap(B_SEQ);
+    CHECK(shelf_count() == n - 1 && app_add_demo() && shelf_count() == n, "removing one makes room");
+    /* no room at all: the change waits until there is */
+    for (int i = 0; i < NSONG; i++) if (!there[i] && shelf_room() > 0) { any_song(&a, 1200); store_begin(i, song_pack(&a, 0)), song_pack(&a, store_put), store_end(); }
+    const int was = shelf_cur;
+    any_song(&a, NNOTE), a.made = app_song.made, app_song = a, app_song_changed(), app_enc(EN_K3, 1), idle(1500);
+    CHECK(!same(&store[was], &app_song) && song_valid(&store[was]), "with no room the stored song stays as it was");
+    tap(B_GLO), step(EN_SELECT, -40), tap(B_SEL);
+    CHECK(shelf_cur == was, "and the open one is not left unsaved");
+    a = app_song, tap(B_SEQ), tap(B_SEQ), idle(1500);
+    CHECK(same(&store[was], &a), "until one is removed");
+    CHECK(!wrong_n, "every song stored can be read back");
 }
 /* ---- the part writer ---- */
 static int in_key(const song_t *s, int sc, int tr)         /* every note in the key and inside the clip */
@@ -843,6 +944,7 @@ int main(int argc, char **argv)
 {
     int all = argc < 2;
     if (all || !strcmp(argv[1], "logic")) t_song(), t_record(), t_scenes(), t_notes(), t_copy(), t_move(), t_faces(), t_doodads(), t_old(), t_shelf(), t_length(), t_clear(), t_new(), t_round(), t_play(), t_save();
+    if (all || !strcmp(argv[1], "store")) t_pack(), t_room();
     if (all || !strcmp(argv[1], "screen")) t_screen();
     if (all || !strcmp(argv[1], "write")) t_write(), t_tunes();
     if (all || !strcmp(argv[1], "mixer")) t_mixer();

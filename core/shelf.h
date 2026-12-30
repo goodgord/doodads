@@ -5,9 +5,17 @@
 #define SHELF_H
 #include "song.h"
 #define NSONG 32
-/* from the machine: 1 if a song was there. There is one place more, NSONG, for the last song removed: it need not outlast a restart */
-int store_read(int slot, song_t *to);
-void store_write(int slot, const song_t *s);
+/* The room for songs is counted in sectors, as an FM-1 has them: 292 KB of its flash is free for an app's data. A song takes
+ * whole sectors, one to four. */
+#define SECTOR 4096
+#define NSECTOR 72                                         /* (of 73: one for the machine's own use) */
+#define SECTORS(n) (((n) + 32 + SECTOR - 1) / SECTOR)      /* n bytes, and up to 32 of the machine's own */
+/* from the machine. There is one place more, NSONG, for the last song removed: it need not outlast a restart */
+const uint8_t *store_look(int slot, uint32_t *n);          /* the bytes there and how many, 0 none */
+void store_begin(int slot, uint32_t n);                    /* n bytes follow. What was there stays until store_end, if there is room for both */
+void store_put(const uint8_t *b, int n);
+void store_end(void);
+void store_move(int from, int to);
 void store_remove(int slot);
 
 typedef struct { uint8_t used, word[2], colour, ends, nscene, ndood, type[MAXD]; uint16_t made, secs, tempo; } tape_t;
@@ -18,10 +26,11 @@ int shelf_slot(int i);                                     /* the i-th tape's pl
 int shelf_index(int slot);
 const tape_t *shelf_tape(int slot);
 void shelf_title(int slot, char out[24]);
-void shelf_keep(void);                                     /* writes the song in the deck to its place */
+int shelf_keep(void);                                      /* writes the song in the deck to its place; 0: no room */
+int shelf_room(void);                                      /* sectors free */
 /* these want shelf_keep first if the song in the deck has changed. 0: it could not be done */
 int shelf_open(int slot);
-int shelf_new(void);
+int shelf_new(void);                                       /* (it wants some room to grow) */
 int shelf_copy(int slot);                                  /* the copy's place + 1. The deck stays as it is */
 int shelf_add(const void *bytes, uint32_t n, int slot);    /* a song from outside, at slot, or the first free place (-1): place + 1 */
 int shelf_remove(int slot);                                /* if it was in the deck, another one is now */
