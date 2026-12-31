@@ -7,6 +7,10 @@ length.
 It runs in a browser. It also runs on a real FM-1, where version 0.2 has played five busy tracks
 without glitches. That version is still being tested.
 
+- [Play it in a browser](https://goodgord.github.io/doodads/)
+- [Install it on an FM-1](https://goodgord.github.io/doodads/install/), using Chrome or Edge and a USB cable
+- [Read the manual](https://goodgord.github.io/doodads/manual/)
+
 ![The ten doodads' faceplates](docs/faceplates.png)
 
 ![Songs on the shelf](docs/songs.png)
@@ -98,20 +102,23 @@ Both need clang and Python 3. The browser build also needs a WebAssembly linker,
 | `web/` | the browser page |
 | `vendor/loom/` | LOOM-8's sound code, unchanged. `tools/vendor_loom.sh` copies it from a LOOM-8 checkout |
 
+`./build.sh manual` makes the manual, `dist/manual/index.html`, from `web/manual.html`. `tools/manual.c` runs the instrument to take
+the screens and list the sounds. It also plays the steps of the manual's first song, and stops if one does something else.
+
 ## The FM-1 version
 
 `fm1/` connects Doodads to the FM-1's screen, keys, knobs, sound and storage. It uses
 [fm1-base](https://github.com/tidelands/fm1-base), which is not included here. The build needs these in `.toolchain/`:
 
-- `fm1-base`, with its `bsp` folder filled in
+- `fm1-base`, with its `bsp` folder filled in. Version 0.2 used commit `7bc43d4`
 - JieLi's Linux compiler, unpacked in `jieli/toolchain`, and Docker to run it on a Mac
 
 `./build.sh fm1` compiles it and checks its size and stack use. To make a file to install as well, it needs
 `uboot.boot`, `cfg_tool.bin` and `cfg/eq_cfg_hw.bin` from JieLi's AC79 SDK in `.toolchain/ac79-sdk/cpu/wl82/tools/`. `./build.sh fm1sim` runs the tests in `fm1/tests/` in fm1-base's simulator.
 
-`./build.sh fm1 0.2` builds version 0.2 and a web page to install it from. `./build.sh fm1install` opens that page to this
-computer only, at http://localhost:8138/install/. It needs Chrome or Edge. The page is fm1-base's installer, without its offer
-to replace the bootloader.
+`./build.sh fm1 0.2` builds version 0.2 and puts a page to install it from in `dist/`. `./build.sh fm1install` shows the site
+on this computer only, at http://localhost:8138/install/. `./build.sh release 0.2` makes the files for the GitHub release: the
+install file and all of its source. The page is fm1-base's installer, without its offer to replace the bootloader.
 
 The program takes 415 KB of the 582 KB available. It uses 391 KB of memory and leaves 84 KB free.
 
@@ -138,5 +145,9 @@ Zhekov, under the SIL Open Font License 1.1.
 The 909 drum models, the 909 kick, snare and clap samples, and the plate reverb come from
 [9W9](https://github.com/athousanddetails/schwung-9W9) by athousanddetails. The 909 hat sample comes from
 [ER-99](https://github.com/matthewcieplak/er-99) by Matthew Cieplak, under GPL 3.0.
+
+The FM-1 version is built on [fm1-base](https://github.com/tidelands/fm1-base) and
+[felucca-bsp](https://github.com/hugelton/felucca-bsp), under the MPL 2.0. Its install file also holds three files from JieLi's
+AC79 SDK, under the Apache License 2.0. The [licences](https://goodgord.github.io/doodads/firmware/licences/) are beside it.
 
 This project is not connected with M-VAVE, Korg or any other instrument maker.

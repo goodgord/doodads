@@ -6,51 +6,52 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Doodads</title>
 <style>
-:root { color-scheme: dark; --edge: #3a3d42; --face: #202226; --text: #e6e7e9; --soft: #a2a6ad; }
-* { box-sizing: border-box; }
-body { margin: 0; background: #121316; color: var(--text); font: 15px/1.45 system-ui, sans-serif; display: grid; justify-items: center; padding: 20px 12px 40px; }
-main { width: min(900px, 100%); display: grid; gap: 18px; }
-#panel { background: var(--face); border: 1px solid var(--edge); border-radius: 14px; padding: 18px; display: grid; gap: 16px; touch-action: none; user-select: none; -webkit-user-select: none; }
-#top { display: grid; grid-template-columns: minmax(84px, 1fr) minmax(0, 440px) minmax(84px, 1fr); gap: 12px; align-items: center; }
+@@LOOK@@
+.band > * { max-width: 900px; }
+#head { display: flex; flex-wrap: wrap; gap: 0 24px; align-items: baseline; }
+#head h1, #head p { margin-bottom: 24px; }
+#panel { display: grid; gap: 24px; touch-action: none; user-select: none; -webkit-user-select: none; }
+#top { display: grid; grid-template-columns: minmax(96px, 1fr) minmax(0, 496px) minmax(96px, 1fr); gap: 16px; align-items: center; }
 #shot { position: relative; }
-canvas { width: 100%; aspect-ratio: 1; image-rendering: pixelated; display: block; border-radius: 6px; background: #0b0b0b; }
-#start { position: absolute; inset: 0; width: 100%; background: #0b0b0bE6; border: 0; border-radius: 6px; color: #fff; font: inherit; font-size: 19px; padding: 24px; cursor: pointer; }
-.col { display: grid; gap: 14px; justify-items: center; }
+#start { position: absolute; inset: 8px; background: #14161AE6; border: 0; border-radius: 4px; color: var(--paper); font: 700 32px/40px "Doodads Screen", ui-monospace, monospace; padding: 24px; cursor: pointer; }
+.col { display: grid; gap: 32px; justify-items: center; }
 .knobs { display: grid; grid-template-columns: repeat(4, 1fr); justify-items: center; }
-.knob { display: grid; justify-items: center; gap: 5px; font-size: 12px; color: var(--soft); text-align: center; }
-.dial { width: 52px; height: 52px; border-radius: 50%; background: #34373d; border: 1px solid #50545c; position: relative; cursor: ns-resize; padding: 0; }
-.dial::after { content: ""; position: absolute; left: 50%; top: 5px; width: 3px; height: 14px; margin-left: -1.5px; background: #fff; border-radius: 2px; transform-origin: 1.5px 20px; transform: rotate(var(--a, 0deg)); }
-.btns { display: flex; flex-wrap: wrap; gap: 8px 6px; justify-content: center; }
-.btn, .plain { background: #34373d; color: var(--text); border: 1px solid #50545c; border-radius: 7px; font: inherit; font-size: 13px; padding: 8px 12px; cursor: pointer; }
-.btn { padding: 8px 9px; }
-.btn small { color: var(--soft); margin-left: 5px; }
-.btn.on { background: #6b7079; }
-.dial:focus-visible, .btn:focus-visible, .plain:focus-visible, #start:focus-visible { outline: 2px solid #85B7EB; outline-offset: 2px; }
-#keys { position: relative; height: 124px; }
-.key { position: absolute; border: 1px solid #111; border-radius: 0 0 5px 5px; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 7px; font-size: 13px; cursor: pointer; }
-.key.w { background: #ecedef; color: #444; top: 0; bottom: 0; }
-.key.b { background: #26282c; color: #ddd; top: 0; height: 60%; z-index: 1; }
-.key.on { background: #FAC775; color: #222; }
-#help { color: var(--soft); columns: 2 320px; column-gap: 32px; padding: 0; margin: 0; list-style: none; }
-#help li { break-inside: avoid; margin-bottom: 7px; }
-#help b { color: var(--text); font-weight: 600; }
-#song { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; color: var(--soft); }
-@media (max-width: 560px) { #panel { padding: 10px; } .dial { width: 44px; height: 44px; } .dial::after { transform-origin: 1.5px 16px; } .key { font-size: 0; } }
+.knob { display: grid; justify-items: center; gap: 8px; font-weight: 700; line-height: 20px; text-align: center; }
+.dial { width: 64px; height: 64px; border-radius: 50%; background: var(--paper); border: 6px solid var(--ink); position: relative; cursor: ns-resize; padding: 0; }
+.dial::after { content: ""; position: absolute; left: 50%; top: 3px; width: 6px; height: 18px; margin-left: -3px; background: var(--red); transform-origin: 3px 23px; transform: rotate(var(--a, 0deg)); }
+.btns { display: flex; flex-wrap: wrap; gap: 12px 10px; justify-content: center; }
+.btns .cap { padding: 4px 10px; }
+.cap small { font-size: 16px; font-weight: 400; margin-left: 8px; }
+#keys { position: relative; height: 144px; background: var(--ink); border: 8px solid var(--ink); border-radius: 10px; }
+.key { position: absolute; border: 2px solid var(--ink); border-radius: 0 0 6px 6px; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 6px; cursor: pointer; }
+.key.w { background: var(--paper); top: 0; bottom: 0; }
+.key.b { background: var(--ink); color: var(--paper); top: 0; height: 60%; z-index: 1; }
+.key.on { background: var(--red); color: var(--ink); }
+#song { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+#help { columns: 2 320px; column-gap: 40px; padding: 0; list-style: none; }
+#help li { break-inside: avoid; margin-bottom: 16px; }
+@media (max-width: 560px) { #top { grid-template-columns: 1fr 1fr; } #shot { grid-column: 1 / -1; grid-row: 1; } .col { grid-auto-flow: column; gap: 8px; } .col .knob { max-width: 88px; } .dial { width: 48px; height: 48px; border-width: 5px; } .dial::after { height: 13px; transform-origin: 3px 16px; } .key { font-size: 0; } }
 </style>
 </head>
 <body>
 <main>
+<section class="band pink">
+<div id="head"><h1>Doodads</h1><p class="big">Write whole songs.</p></div>
 <div id="panel">
   <div id="top">
     <div class="col" id="left"></div>
-    <div id="shot"><canvas id="cv" width="240" height="240" role="img" aria-label="The instrument's screen"></canvas><button id="start">Click to start</button></div>
+    <div id="shot" class="screen"><canvas id="cv" width="240" height="240" role="img" aria-label="The instrument's screen"></canvas><button id="start">Click to start</button></div>
     <div class="col" id="right"></div>
   </div>
   <div class="knobs" id="k4"></div>
   <div class="btns" id="btns"></div>
   <div id="keys"></div>
 </div>
-<div id="song"><button class="plain" id="demo">Add the demo song</button><button class="plain" id="open">Open a song file</button><button class="plain" id="save">Save this song to a file</button><button class="plain" id="saveall">Save all songs to a file</button><input type="file" id="file" accept=".doodad" multiple hidden><span id="note" aria-live="polite">Your songs are saved in this browser as you go.</span></div>
+</section>
+<section class="band yellow"><div id="song"><button class="plain cap" id="demo">Add the demo song</button><button class="plain cap" id="open">Open a song file</button><button class="plain cap" id="save">Save this song to a file</button><button class="plain cap" id="saveall">Save all songs to a file</button><input type="file" id="file" accept=".doodad" multiple hidden><span id="note" aria-live="polite">Your songs are saved in this browser as you go.</span></div></section>
+<section class="band">
+<h2>How to play</h2>
+<p>This is a short guide. <a href="manual/index.html">The manual</a> has pictures and a first song to follow.</p>
 <ul id="help">
   <li><b>Up and down</b> move between scenes. Down from the last one asks about a new scene: Shift (SEL) copies, Delete (SEQ) starts empty, up cancels.</li>
   <li><b>Left and right</b> step through the notes of a clip, then go on to the next doodad. Hold the key, or spin the ALGORITHM knob, to skip the notes.</li>
@@ -70,7 +71,10 @@ canvas { width: 100%; aspect-ratio: 1; image-rendering: pixelated; display: bloc
   <li><b>Hold Shift</b> (SEL) while you play for louder notes. On Squelcher they are accents.</li>
   <li><b>Knobs:</b> scroll over one, or drag it up and down. <b>- and =</b> change the sound. <b>[ and ]</b> change the octave.</li>
 </ul>
+</section>
+<section class="band orange"><h2>Got an M-VAVE FM-1?</h2><p><a href="install/index.html">Install Doodads on it</a>. It is a test version.</p></section>
 </main>
+<footer class="band ink"><p>Free and open source. <a href="https://github.com/goodgord/doodads">github.com/goodgord/doodads</a></p></footer>
 <script>
 const WASM = "@@WASM@@", WORKLET = @@WORKLET@@;
 const $ = (i) => document.getElementById(i), OLD = "doodads.song", TAPE = "doodads.tape.", DECK = "doodads.deck", MOVED = "doodads.moved", PLACES = 32;
@@ -170,7 +174,7 @@ const btnEl = {}, hold = new Map();
 const press = (i, on) => { btnEl[i].classList.toggle("on", on); send({ k: "button", i, on }); };
 for (const [t, i, key] of BTN) {
   const b = btnEl[i] = document.createElement("button");
-  b.className = "btn"; b.innerHTML = t + "<small>" + key + "</small>"; $("btns").append(b);
+  b.className = "btn cap"; b.innerHTML = t + "<small>" + key + "</small>"; $("btns").append(b);
   b.onpointerdown = (e) => { b.setPointerCapture(e.pointerId); press(i, true); };
   b.onpointerup = b.onpointercancel = () => press(i, false);
   b.onclick = (e) => { if (e.detail === 0) { press(i, true); press(i, false); } };

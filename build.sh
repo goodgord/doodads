@@ -2,10 +2,12 @@
 # SPDX-License-Identifier: GPL-3.0-only
 #   ./build.sh test    build for this computer and run the tests
 #   ./build.sh web     build the browser version: dist/doodads.html, one file
+#   ./build.sh manual  make the manual: dist/manual/index.html, with screens taken from the instrument
 #   ./build.sh play    serve it on this computer only, at http://localhost:8137/doodads.html
 #   ./build.sh fm1     build for the FM-1 (README.md says what it needs)
-#   ./build.sh fm1 0.1  the same as version 0.1, with a page to install it from
-#   ./build.sh fm1install  open that page to this computer
+#   ./build.sh fm1 0.2  the same as version 0.2, with a page to install it from, in dist/
+#   ./build.sh fm1install  show the whole site on this computer only, at http://localhost:8138/install/
+#   ./build.sh release 0.2  the files for that version's GitHub release: build/release
 #   ./build.sh fm1sim  run that build in fm1-base's simulator
 # The browser build needs clang with a wasm32 target (Apple's has one) and a wasm linker. Rust's linker does; set WASM_LD
 # to use another.
@@ -46,6 +48,12 @@ web)
     "$LD" --no-entry --gc-sections --export-dynamic -z stack-size=262144 build/web/*.o -o build/doodads.wasm
     python3 tools/bundle.py build/doodads.wasm web dist/doodads.html
     ls -l build/doodads.wasm dist/doodads.html ;;
+manual)
+    M=build/manual; mkdir -p $M/o; rm -f $M/*.ppm
+    compile $M/o cc -O2 -ffp-contract=off
+    cc -O2 -Wall -Wextra $INC tools/manual.c $M/o/*.o -o $M/manual -lm
+    $M/manual $M
+    python3 tools/manual.py $M "${2:-0.2}" dist/manual/index.html ;;
 fm1|fm1sim)
     # the FM-1 build and its simulator, on fm1-base in .toolchain/ (README.md). The compiler sees only a copy of the sources
     T=build/fm1/$1; mkdir -p "$T"
@@ -62,15 +70,30 @@ fm1|fm1sim)
     fi
     if [ -z "${2:-}" ]; then python3 tools/fm1_build.py "$T/base" "$T/fm1" --no-ble; exit; fi
     python3 tools/fm1_build.py "$T/base" "$T/fm1" --no-ble --release "$2"      # a version to install, and its page
-    pkg=$(ls "$T/fm1/build/"doodads*"-$2.fwsc"); rm -rf build/fm1/site
-    python3 tools/fm1_installer.py "$T/base" "$T/fm1" "$pkg" "$2" build/fm1/site
+    pkg=$(ls "$T/fm1/build/"doodads*"-$2.fwsc")
+    python3 tools/fm1_installer.py .toolchain/fm1-base "$T/fm1" "$pkg" "$2" dist
     echo "Now run ./build.sh fm1install" ;;
+release)
+    # the install file from dist/, its checksum, and all of its source: Doodads, and the fm1-base it was built on
+    v=${2:?which version?}; R=build/release; S="doodads-$v-source"
+    rm -rf "$R"; mkdir -p "$R/$S/fm1-base"
+    cp "dist/firmware/doodads-$v.fwsc" "$R/"
+    git ls-files -co --exclude-standard | tar -cf - -T - | tar -xf - -C "$R/$S"
+    (cd .toolchain/fm1-base; [ -z "$(git status --porcelain)" ] || { echo "fm1-base has been changed"; exit 1; }
+     git ls-files --recurse-submodules | tar -cf - -T -) | tar -xf - -C "$R/$S/fm1-base"
+    { echo "Doodads $v was built with fm1-base $(git -C .toolchain/fm1-base rev-parse HEAD)"
+      echo "and felucca-bsp $(git -C .toolchain/fm1-base/bsp rev-parse HEAD). Both are in fm1-base/."
+      echo; echo "To build it: mkdir .toolchain && mv fm1-base .toolchain/, add the compiler and JieLi's three files as README.md"
+      echo "says, then run ./build.sh fm1 $v"; } > "$R/$S/BUILD.txt"
+    tar -czf "$R/$S.tar.gz" -C "$R" "$S"; rm -rf "${R:?}/$S"
+    (cd "$R" && shasum -a 256 doodads-* > SHA256SUMS && cat SHA256SUMS) ;;
 fm1install)
+    rm -rf build/site; cp -R dist build/site; mv build/site/doodads.html build/site/index.html      # as .github/workflows/pages.yml does
     echo "Open http://localhost:8138/install/ in Chrome (Control-C stops it)"
-    exec python3 -m http.server 8138 --bind 127.0.0.1 --directory build/fm1/site ;;
+    exec python3 -m http.server 8138 --bind 127.0.0.1 --directory build/site ;;
 play)
     [ -f dist/doodads.html ] || "$0" web
     echo "Open http://localhost:8137/doodads.html (Control-C stops it)"
     exec python3 -m http.server 8137 --bind 127.0.0.1 --directory dist ;;
-*) sed -n 3,11p "$0"; exit 2 ;;
+*) sed -n 3,13p "$0"; exit 2 ;;
 esac

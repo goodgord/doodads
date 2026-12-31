@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: MPL-2.0
+     Copyright (C) 2026 Charles Vestal
+     Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments
+     Copyright (C) 2026 goodgord
+     The page that installs Doodads. The parts and their ids are from fm1-base's web/installer.html, and so is its script, which
+     tools/fm1_installer.py puts in. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Install Doodads</title>
+<style>
+@@LOOK@@
+#hero { display: grid; grid-template-columns: 256px 1fr; gap: 32px; align-items: center; }
+#hero p { margin-bottom: 8px; white-space: pre-line; }
+#top { display: flex; justify-content: flex-end; margin-bottom: 16px; }
+#top button { font: inherit; color: inherit; background: none; border: 0; padding: 4px 0; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; cursor: pointer; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+progress { display: block; appearance: none; width: 100%; height: 32px; border: 8px solid var(--ink); border-radius: 10px; background: var(--ink); overflow: hidden; margin: 24px auto 16px; }
+progress::-webkit-progress-bar { background: #2B3038; }
+progress::-webkit-progress-value { background: var(--pink); }
+progress::-moz-progress-bar { background: var(--pink); }
+#status { font-weight: 700; min-height: 24px; }
+#alert { background: var(--ink); color: var(--paper); border-left: 8px solid var(--red); padding: 12px 16px; }
+#alert:empty, #log:empty { display: none; }
+#log, textarea { font: inherit; color: var(--paper); background: var(--ink); border: 0; border-radius: 10px; padding: 12px 16px; }
+#log { max-height: 216px; overflow-y: auto; overscroll-behavior: contain; white-space: pre-wrap; overflow-wrap: anywhere; }
+textarea { width: 100%; }
+#portlist { list-style: none; padding: 0; }
+#portlist li { display: flex; gap: 12px; align-items: center; margin-bottom: 12px; }
+ol { padding-left: 32px; } li { margin-bottom: 8px; }
+input[type=file] { font: inherit; max-width: 100%; margin-top: 8px; }
+input[type=file]::file-selector-button { font: 700 16px/24px "Doodads Screen", ui-monospace, Menlo, monospace; color: var(--ink); background: var(--paper); border: 3px solid var(--ink); border-radius: 8px; padding: 4px 12px; margin-right: 12px; cursor: pointer; }
+.opt { display: flex; gap: 12px; align-items: flex-start; }
+.opt input { width: 20px; height: 20px; margin: 2px 0 0; flex: none; accent-color: var(--ink); }
+dialog { max-width: 520px; border: 8px solid var(--ink); border-radius: 14px; padding: 24px; background: var(--paper); color: var(--ink); }
+dialog::backdrop { background: #14161Acc; }
+dialog .row { display: flex; gap: 16px; justify-content: flex-end; margin-top: 24px; }
+button:not(.cap):not(#lang) { font: 700 16px/24px "Doodads Screen", ui-monospace, Menlo, monospace; color: var(--ink); background: var(--paper); border: 3px solid var(--ink); border-radius: 8px; padding: 6px 14px; cursor: pointer; }
+@media (max-width: 640px) { #hero { grid-template-columns: 1fr; } #hero .screen { width: 256px; } }
+</style>
+</head>
+<body>
+<main>
+<header class="band orange">
+  <div id="top"><button type="button" id="lang" lang="ja">日本語</button></div>
+  <div id="hero">
+    <div class="screen"><img src="data:image/png;base64,@@SHOT@@" alt="The FM-1's screen: a Doodads song of five scenes, with four instruments" width="240" height="240"></div>
+    <div><h1>Doodads</h1><p class="big" data-t="heroline"></p><p>Version @@VERSION@@ · <a href="../" data-t="manual"></a></p></div>
+  </div>
+</header>
+<section class="band pink"><h2 data-t="testh"></h2><p data-t="testwhy"></p></section>
+<section class="band"><h2 data-t="bakh"></h2><p data-t="confirmbak"></p></section>
+<section class="band green">
+  <h2 data-t="goh"></h2>
+  <p data-t="intro"></p>
+  <p data-t="direct"></p>
+  <p><strong data-t="warn"></strong></p>
+  <div id="mbootopt" hidden><p class="opt"><input type="checkbox" id="mboot"><label for="mboot" data-t="mboot"></label></p></div>
+  <p><button type="button" id="go" class="cap large" disabled data-t="install"></button></p>
+  <label class="sr" for="bar" data-t="progress"></label>
+  <progress id="bar" max="100" value="0"></progress>
+  <p id="status" role="status"></p>
+  <p id="alert" role="alert"></p>
+  <pre id="log"></pre>
+  <div id="portpick" hidden>
+    <h2 data-t="pickh"></h2>
+    <p data-t="pickwhy"></p>
+    <ul id="portlist"></ul>
+    <p id="pickstatus" role="status"></p>
+  </div>
+</section>
+<section class="band blue">
+  <h2 data-t="stockh"></h2>
+  <p data-t="stockwhy"></p>
+  <ol>
+    <li><span data-t="stock1"></span> <a id="stocklink" href="https://yms-file-store.oss-cn-hongkong.aliyuncs.com/software/firmware/FM-1.fwsc">FM-1.fwsc</a></li>
+    <li><label for="stockfile" data-t="stock2"></label><br><input type="file" id="stockfile" accept=".fwsc"></li>
+    <li data-t="stock3"></li>
+  </ol>
+  <p><button type="button" id="stockgo" class="cap" disabled data-t="stockinstall"></button></p>
+  <p><span data-t="back"></span> <a href="https://www.m-vave.com/download" target="_blank" rel="noopener">m-vave.com/download<span class="sr" data-t="newtab"></span></a></p>
+  <p><span data-t="brick"></span> <a href="https://github.com/hugelton/felucca-bsp/tree/main/tools" target="_blank" rel="noopener"><span data-t="bricklink"></span><span class="sr" data-t="newtab"></span></a></p>
+</section>
+<section class="band purple">
+  <h2 data-t="reporth"></h2>
+  <p data-t="reportwhy"></p>
+  <p><a href="{{REPO}}/issues" target="_blank" rel="noopener">{{REPO_SHORT}}/issues<span class="sr" data-t="newtab"></span></a></p>
+  <p><button type="button" id="reportgo" class="cap" data-t="reportread"></button>
+    <button type="button" id="reportcopy" class="cap" hidden data-t="reportcopy"></button></p>
+  <p id="reportstatus" role="status"></p>
+  <label class="sr" for="report" data-t="reportlabel"></label>
+  <textarea id="report" readonly hidden rows="14"></textarea>
+</section>
+</main>
+<footer class="band ink">
+  <p><a href="../manual/">Doodads manual</a></p>
+  <p><span data-t="license"></span> <a href="{{REPO}}" target="_blank" rel="noopener">{{REPO_SHORT}}<span class="sr" data-t="newtab"></span></a></p>
+  <p><a href="../firmware/licences/">Licences</a> · <a href="@@RELEASE@@" target="_blank" rel="noopener">Source code for this version<span class="sr" data-t="newtab"></span></a></p>
+  <p>Built on fm1-base and felucca-bsp, from Felucca by Leo Kuroshita (@kurogedelic), <a href="https://hugelton.com" target="_blank" rel="noopener">Hügelton Instruments<span class="sr" data-t="newtab"></span></a>. M-VAVE and FM-1 are trademarks of their respective owners. Doodads is not connected with M-VAVE.</p>
+</footer>
+<dialog id="appask" aria-labelledby="appaskh"><form method="dialog"><h2 id="appaskh"></h2><div id="appaskt"></div><div class="row" id="appaskrow"></div></form></dialog>
+<dialog id="confirm" aria-labelledby="confirmh">
+  <form method="dialog">
+    <h2 id="confirmh" data-t="confirmh"></h2>
+    <p data-t="confirmbak"></p>
+    <p class="opt"><input type="checkbox" id="bakok"><label for="bakok" data-t="bakok"></label></p>
+    <p data-t="confirm1"></p>
+    <p id="confirmboot" data-t="confirmboot"></p>
+    <div class="row"><button type="submit" class="cap" value="cancel" data-t="confirmcancel"></button>
+      <button type="submit" id="confirmgo" class="cap" value="go" disabled data-t="confirmgo"></button></div>
+  </form>
+</dialog>
+@@SCRIPT@@
+<script>
+/* the stock firmware's messages and progress are up in the green part: bring them into view */
+for (const [id, ev] of [["stockfile", "change"], ["stockgo", "click"]]) document.getElementById(id).addEventListener(ev, () => document.getElementById("bar").scrollIntoView({ block: "center" }));
+</script>
+</body>
+</html>

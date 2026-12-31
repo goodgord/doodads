@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="en">
+<!-- SPDX-License-Identifier: GPL-3.0-only -->
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Doodads manual</title>
+<style>
+@@LOOK@@
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+kbd { font: 700 16px/20px "Doodads Screen", ui-monospace, Menlo, monospace; background: var(--paper); color: var(--ink); border: 2px solid var(--ink); border-bottom-width: 4px; border-radius: 5px; padding: 0 5px; white-space: nowrap; }
+h3 { font: 700 16px/24px "Doodads Screen", ui-monospace, Menlo, monospace; margin: 32px 0 8px; }
+#toc { columns: 2 260px; column-gap: 40px; list-style: none; padding: 0; }
+#toc li { margin-bottom: 8px; }
+.with { display: grid; grid-template-columns: 1fr 256px; gap: 32px; align-items: start; margin-bottom: 32px; }
+.with > :first-child > :first-child { margin-top: 0; }
+figure { margin: 0; }
+figcaption { margin-top: 8px; }
+.shot { background: var(--ink); border: 8px solid var(--ink); border-radius: 10px; width: 256px; box-sizing: border-box; }
+.shot img { display: block; width: 240px; height: 240px; image-rendering: pixelated; }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; margin: 0 0 24px; }
+th, td { text-align: left; vertical-align: top; padding: 8px 16px 8px 0; border-bottom: 2px solid var(--ink); }
+th { font-weight: 700; }
+td:first-child { white-space: nowrap; }
+#trouble td:first-child { white-space: normal; width: 34%; }
+.with > ol { margin-top: 0; }
+ol, .list { padding-left: 32px; } ol li, .list li { margin-bottom: 12px; }
+.dood { display: grid; grid-template-columns: 256px 1fr; gap: 32px; padding: 32px 0; border-top: 3px solid var(--ink); }
+.dood h3 { font-size: 32px; line-height: 40px; margin: 0 0 8px; }
+@media (max-width: 720px) { .with, .dood { grid-template-columns: minmax(0, 1fr); gap: 16px; } .with figure { order: -1; } }
+@media (max-width: 720px) { #all, #all tbody, #all tr, #all td { display: block; } #all tr:first-child { display: none; } #all tr { border-bottom: 2px solid var(--ink); padding: 8px 0; } #all td { border: 0; padding: 2px 0; } #all td:nth-child(2)::before { content: "Clip: "; } #all td:nth-child(3)::before { content: "HOME page: "; } #all td:nth-child(4)::before { content: "Elsewhere: "; } #all td::before { font-weight: 700; } }
+@media print { .band { break-inside: auto; print-color-adjust: exact; -webkit-print-color-adjust: exact; } figure, tr, .dood { break-inside: avoid; } }
+</style>
+</head>
+<body>
+<main>
+<header class="band orange">
+<h1>Doodads</h1>
+<p class="big">Manual</p>
+<p>For version @@VERSION@@, on the M-VAVE FM-1 and in a browser.</p>
+<ul id="toc">
+  <li><a href="#how">How a song is laid out</a></li>
+  <li><a href="#first">Make your first song</a></li>
+  <li><a href="#around">Find your way around</a></li>
+  <li><a href="#play">Play and record</a></li>
+  <li><a href="#edit">Change notes and clips</a></li>
+  <li><a href="#write">Have a part written</a></li>
+  <li><a href="#song">Arrange the song</a></li>
+  <li><a href="#doodads">The ten doodads</a></li>
+  <li><a href="#mixer">Mix it</a></li>
+  <li><a href="#songs">Keep several songs</a></li>
+  <li><a href="#buttons">Every button and knob</a></li>
+  <li><a href="#browser">In the browser</a></li>
+  <li><a href="#fm1">On the FM-1</a></li>
+  <li><a href="#trouble">If something goes wrong</a></li>
+</ul>
+</header>
+
+<section class="band" id="how">
+<h2>How a song is laid out</h2>
+<div class="with"><div>
+<p>The instruments are called doodads. They run across the screen. The scenes of the song, such as verse and chorus, run down it.</p>
+<p>Each doodad has one clip in each scene. A clip is a loop of notes, 1 to 16 bars long. Clips in the same scene can have different lengths.</p>
+<p>A scene lasts as long as its longest clip that has notes. Shorter clips repeat until the scene ends.</p>
+<p>The song plays its scenes from top to bottom.</p>
+</div>@@SHOT home|The HOME page, with the demo song: four doodads and five scenes.@@</div>
+</section>
+
+<section class="band green" id="first">
+<h2>Make your first song</h2>
+<p>This takes you from an empty song to a verse and a chorus. In a browser, <a href="#browser">these keys</a> stand in for the buttons.</p>
+<h3>Start a new song</h3>
+<ol>
+  <li>Press <kbd>GLO</kbd> to see your songs.</li>
+  <li>Turn <kbd>SELECT</kbd> to the right until “+ new song” is highlighted, then press <kbd>SEL</kbd>. You are now looking at an empty Thumper clip. Thumper is the drum kit.</li>
+</ol>
+<h3>Get a beat, a bassline and some chords</h3>
+<div class="with"><ol>
+  <li>Press <kbd>LFO</kbd> to open the part writer, then tap <kbd>SEL</kbd>. It writes a beat.</li>
+  <li>Press <kbd>PLAY</kbd> to hear it loop. Tap <kbd>SEL</kbd> again for a different beat. <kbd>ARP</kbd> goes back to the one before.</li>
+  <li>Turn <kbd>ALGORITHM</kbd> right to Squelcher, the bass. Tap <kbd>SEL</kbd>.</li>
+  <li>Turn <kbd>ALGORITHM</kbd> right two more places to Stacker. Tap <kbd>SEL</kbd> to get chords.</li>
+  <li>Press <kbd>LFO</kbd> to close the part writer.</li>
+</ol>@@SHOT write-beat|The part writer, after writing a beat.@@</div>
+<h3>Record a tune of your own</h3>
+<div class="with"><ol>
+  <li>Turn <kbd>ALGORITHM</kbd> left one place, to Tinkler.</li>
+  <li>Press <kbd>REC</kbd> and play along on the keys. The loop keeps going round, and each time adds what you play.</li>
+  <li>Press <kbd>REC</kbd> to stop recording. The loop carries on.</li>
+  <li>If you don’t like it, press <kbd>ARP</kbd> to take the whole recording away, then try again.</li>
+  <li>Press <kbd>PLAY</kbd> to stop.</li>
+</ol>@@SHOT record|Recording on Tinkler. The red square and red line show that it is recording.@@</div>
+<h3>Turn it into a verse and a chorus</h3>
+<div class="with"><ol>
+  <li>Press <kbd>HOME</kbd> to see the whole song.</li>
+  <li>Turn <kbd>KNOB 1</kbd> to change the scene’s title to Verse.</li>
+  <li>Turn <kbd>SELECT</kbd> right. The screen asks about a new scene. Press <kbd>SEL</kbd> to copy the verse.</li>
+  <li>Turn <kbd>KNOB 1</kbd> to change the copy’s title to Chorus. Turn <kbd>KNOB 2</kbd> to play it twice.</li>
+  <li>Press <kbd>HOME</kbd> to go into the chorus, and change it. The verse stays as it was.</li>
+  <li>Press <kbd>HOME</kbd> again, turn <kbd>SELECT</kbd> left to the verse, and press <kbd>PLAY</kbd>. The song plays from the verse to the end, then starts again.</li>
+</ol>@@SHOT two-scenes|A verse, and a chorus that plays twice.@@</div>
+<p>There is nothing to save. Doodads saves the song a second after each change.</p>
+</section>
+
+<section class="band blue" id="around">
+<h2>Find your way around</h2>
+<div class="with"><div>
+<p>Doodads starts zoomed in on one clip. The edges of the clips around it show at the sides of the screen.</p>
+<ul class="list">
+  <li><kbd>SELECT</kbd> moves up and down through the scenes.</li>
+  <li><kbd>ALGORITHM</kbd> moves left and right. A slow turn goes through the clip’s notes one at a time, then on to the next doodad. A quick spin goes straight to the next doodad.</li>
+  <li><kbd>HOME</kbd> zooms out to the whole song, and back in to the highlighted clip.</li>
+</ul>
+<p>The bottom of the screen shows what the four knobs do at that moment. The line above it often says what the buttons do.</p>
+<p>To take a quick look at the HOME page, hold <kbd>HOME</kbd> down and let go when you have seen it. A short press leaves the page open.</p>
+</div>@@SHOT clip|Stacker’s clip in the second verse. Chorus is above it, Outro is below, and Tinkler is to the left.@@</div>
+</section>
+
+<section class="band pink" id="play">
+<h2>Play and record</h2>
+<h3>PLAY</h3>
+<ul class="list">
+  <li>Zoomed in on a clip, <kbd>PLAY</kbd> loops the scene with all its doodads.</li>
+  <li>On the HOME page, <kbd>PLAY</kbd> plays the song from the highlighted scene. At the end it starts again from the first scene. You can set a song to <a href="#songs">stop at its end</a> instead.</li>
+  <li>Zooming in or out while it plays switches between looping the scene and playing the song.</li>
+  <li>Turning <kbd>SELECT</kbd> while it plays chooses the scene to play next. It starts when the current scene ends.</li>
+</ul>
+<h3>REC</h3>
+<ul class="list">
+  <li>From stopped, <kbd>REC</kbd> counts four beats, then loops the scene and records.</li>
+  <li>While the scene is playing, <kbd>REC</kbd> starts recording straight away.</li>
+  <li>Recording adds to what is in the clip. It does not replace it.</li>
+  <li>You can move to another doodad and carry on recording there.</li>
+  <li>A click plays on each beat until the scene has drums.</li>
+  <li>Press <kbd>REC</kbd> again to stop recording and keep playing.</li>
+</ul>
+<h3>The keys</h3>
+<ul class="list">
+  <li>The keys play the doodad you are on. <kbd>OCT −</kbd> and <kbd>OCT +</kbd> shift them by up to three octaves.</li>
+  <li>Hold <kbd>SEL</kbd> while you play for louder notes. On Squelcher these are accents.</li>
+  <li>On Thumper, the first eleven white keys play the drums, from left to right: @@DRUMS@@.</li>
+</ul>
+<h3>Timing</h3>
+<p>Doodads moves the notes you record to the nearest 1/16. Zoomed in with no note highlighted, <kbd>KNOB 2</kbd> changes this to 1/8, 1/8 triplets or off. It affects what you record next, not the notes already there.</p>
+</section>
+
+<section class="band" id="edit">
+<h2>Change notes and clips</h2>
+<h3>One note</h3>
+<div class="with"><div>
+<p>Turn <kbd>ALGORITHM</kbd> slowly to highlight a note. Then:</p>
+<ul class="list">
+  <li><kbd>KNOB 1</kbd> changes its pitch, or which drum it is.</li>
+  <li><kbd>KNOB 2</kbd> moves it earlier or later.</li>
+  <li><kbd>KNOB 3</kbd> changes its length. Drums have no length.</li>
+  <li><kbd>KNOB 4</kbd> changes how loud it is.</li>
+  <li><kbd>SEQ</kbd> removes it.</li>
+</ul>
+</div>@@SHOT note|A highlighted note. It is a G4, and it starts in bar 3.@@</div>
+<h3>The whole clip</h3>
+<p>These work zoomed in, with no note highlighted. If one is, spin <kbd>ALGORITHM</kbd> left once.</p>
+<ul class="list">
+  <li><kbd>KNOB 1</kbd> sets the clip’s length, from 1 to 16 bars. The new bars repeat the ones you had. Turn it back and they go away again.</li>
+  <li><kbd>KNOB 3</kbd> sets the doodad’s level.</li>
+  <li><kbd>EDIT</kbd> switches the four knobs to the doodad’s main sound knobs. Press it again to switch back.</li>
+  <li><kbd>SEQ</kbd> twice clears the clip.</li>
+</ul>
+<h3>Copy a clip</h3>
+<div class="with"><ol>
+  <li>Go to the clip and press <kbd>SAVE</kbd>.</li>
+  <li>Move to another scene or doodad.</li>
+  <li>Press <kbd>SAVE</kbd> again to put the copy there. <kbd>SEQ</kbd> cancels.</li>
+</ol>@@SHOT copy|Copying Tinkler’s chorus clip into the second verse.@@</div>
+<p>The copy replaces what was there and takes the same length. Changing it does not change the original. Drums only copy to another Thumper.</p>
+<h3>Undo</h3>
+<p><kbd>ARP</kbd> takes back the last change to notes, clips, scenes or doodads. Press it again to put the change back. It goes back one step only. It does not undo changes to a sound, the mixer or the tempo.</p>
+</section>
+
+<section class="band purple" id="write">
+<h2>Have a part written</h2>
+<div class="with"><div>
+<p>Press <kbd>LFO</kbd> on a clip to open the part writer. Tap <kbd>SEL</kbd> to write a part, and again for another. <kbd>ARP</kbd> goes back to the last one. <kbd>LFO</kbd> closes it.</p>
+<p>A new part replaces what is in the clip, including notes you played. An empty clip shorter than four bars becomes four bars long.</p>
+<ul class="list">
+  <li><kbd>KNOB 1</kbd> chooses the style. It goes round, so you can turn either way.</li>
+  <li><kbd>KNOB 2</kbd> sets how busy the part is.</li>
+  <li><kbd>KNOB 3</kbd> sets how much it varies from bar to bar.</li>
+</ul>
+<p>Turning a knob rewrites the part you have. It does this only while the part is as it was written. If you have changed a note, tap <kbd>SEL</kbd> to write a new one.</p>
+</div>@@SHOT write-empty|The part writer on an empty clip.@@</div>
+<h3>The styles</h3>
+<div class="scroll"><table>
+<tr><th>Doodad</th><th>Styles</th></tr>
+@@STYLES@@
+</table></div>
+<h3>Key and chords</h3>
+<div class="with"><div>
+<p>Press <kbd>EDIT</kbd> in the part writer to see the song’s key and the scene’s first four chords.</p>
+<ul class="list">
+  <li><kbd>KNOB 1</kbd> changes the key, for the whole song.</li>
+  <li><kbd>KNOB 2</kbd> switches between major and minor.</li>
+  <li><kbd>KNOB 3</kbd> chooses this scene’s chords from 12 progressions. Set it to “as played” to follow the notes you played in the scene.</li>
+</ul>
+<p>Parts that are still as they were written change to fit. Notes you played, or parts you have changed, stay as they are.</p>
+<p>If you play the first part yourself, Doodads works out the key from your notes.</p>
+</div>@@SHOT chords|The key is C major, and the chords follow what was played.@@</div>
+</section>
+
+<section class="band yellow" id="song">
+<h2>Arrange the song</h2>
+<p>All of this is on the HOME page.</p>
+<ul class="list">
+  <li><kbd>KNOB 1</kbd> sets the scene’s title: a number, @@TITLES@@.</li>
+  <li><kbd>KNOB 2</kbd> sets how many times the scene plays, up to 16.</li>
+  <li><kbd>KNOB 3</kbd> sets the tempo of the whole song, from 40 to 240 beats a minute.</li>
+  <li><kbd>KNOB 4</kbd> moves the scene up or down the song.</li>
+</ul>
+<h3>Add a scene</h3>
+<div class="with"><div>
+<p>Turn <kbd>SELECT</kbd> right past the last scene. This works zoomed in too.</p>
+<ul class="list">
+  <li><kbd>SEL</kbd> adds a copy of a scene. <kbd>KNOB 1</kbd> chooses which one.</li>
+  <li><kbd>SEQ</kbd> adds an empty scene.</li>
+  <li>Turning back up cancels.</li>
+</ul>
+<p>On the HOME page you can also press <kbd>SEL</kbd> on any scene to copy it to the end of the song.</p>
+</div>@@SHOT new-scene|Nothing is added until you press SEL or SEQ.@@</div>
+<h3>Remove a clip or a scene</h3>
+<p><kbd>SEQ</kbd> clears the highlighted clip. On an empty clip, <kbd>SEQ</kbd> twice removes the whole scene. <kbd>ARP</kbd> brings back the last thing you removed.</p>
+</section>
+
+<section class="band" id="doodads">
+<h2>The ten doodads</h2>
+<div class="with"><div>
+<p>A new song has Thumper, Squelcher, Tinkler and Stacker. A song can have up to eight doodads, with at most two Thumpers and two Squelchers.</p>
+<h3>Add one</h3>
+<p>Turn <kbd>ALGORITHM</kbd> right past the last doodad. Turn it further to look through them, and play the keys to try each one. <kbd>PRESET</kbd> tries its other sounds. <kbd>SEL</kbd> adds the one on screen and <kbd>HOME</kbd> cancels.</p>
+<h3>Open one</h3>
+<p>Tap <kbd>SEL</kbd> while zoomed in on a clip to see the doodad’s faceplate. Tap it again to go back.</p>
+<ul class="list">
+  <li><kbd>PRESET</kbd> changes the sound. It works on the clip and HOME pages too.</li>
+  <li><kbd>SELECT</kbd> goes through the pages of knobs.</li>
+  <li>The four knobs are the ones on the screen.</li>
+  <li><kbd>SEQ</kbd> twice removes the doodad and all its clips.</li>
+</ul>
+</div>@@SHOT chooser|Choosing a doodad to add.@@</div>
+<p>Choosing another sound sets all the doodad’s knobs to suit that sound, including echo and reverb. Its level, pan and mute stay as they were.</p>
+<h3>Pages that the other eight share</h3>
+<div class="scroll"><table>
+<tr><th>Page</th><th>Knobs</th></tr>
+<tr><td>filter</td><td>Cutoff makes the sound darker or brighter. Reso makes the cutoff point ring. Env sets how much the cutoff moves during each note. Type chooses the kind of filter, or turns it off.</td></tr>
+<tr><td>envelope</td><td>Attack is how slowly a note starts. Decay is how long it takes to fall to the sustain level. Release is how long it lasts after you let go. <kbd>ENV</kbd> opens this page.</td></tr>
+<tr><td>wobble</td><td>Moves another setting up and down by itself. Turn type away from off, and knobs for its rate, amount and target appear.</td></tr>
+<tr><td>space</td><td>Echo, reverb, glide between notes, and level. <kbd>FX</kbd> opens this page.</td></tr>
+</table></div>
+<p>Thumper and Squelcher have different pages, listed below. <kbd>FX</kbd> opens Thumper’s finish page. Thumper has no envelope page.</p>
+@@DOODADS@@
+</section>
+
+<section class="band blue" id="mixer">
+<h2>Mix it</h2>
+<div class="with"><div>
+<p>On the HOME page, press <kbd>EDIT</kbd> to open the mixer. Press it again to go back to the song.</p>
+<ul class="list">
+  <li><kbd>ALGORITHM</kbd> chooses a doodad.</li>
+  <li>The four knobs set its level, pan, echo and reverb.</li>
+  <li><kbd>SEL</kbd> mutes it.</li>
+  <li><kbd>SEQ</kbd> solos it, so you hear it without the others. You can solo more than one.</li>
+</ul>
+<p>The mix is the same for every scene. Mutes are saved with the song. Solos are not.</p>
+</div>@@SHOT mixer|The mixer, with Squelcher muted.@@</div>
+</section>
+
+<section class="band orange" id="songs">
+<h2>Keep several songs</h2>
+<div class="with"><div>
+<p>Press <kbd>GLO</kbd> to see all your songs. Each one is a cassette.</p>
+<ul class="list">
+  <li><kbd>SELECT</kbd> chooses a song.</li>
+  <li><kbd>SEL</kbd> opens it.</li>
+  <li><kbd>PLAY</kbd> plays it from the start.</li>
+  <li><kbd>SAVE</kbd> makes a copy.</li>
+  <li><kbd>SEQ</kbd> twice removes it. <kbd>ARP</kbd> brings back the last song you removed, until you switch off or its room is needed.</li>
+  <li><kbd>KNOB 1</kbd> and <kbd>KNOB 2</kbd> change the two words of its title. <kbd>KNOB 3</kbd> changes its colour.</li>
+  <li><kbd>KNOB 4</kbd> sets whether the song loops or stops at its end.</li>
+  <li>“+ new song” at the end starts a new one.</li>
+</ul>
+</div>@@SHOT songs|Two songs, with the demo song highlighted.@@</div>
+<p>There is room for 32 songs, or fewer if they are very large. A song holds up to 32 scenes and 2,048 notes.</p>
+</section>
+
+<section class="band" id="buttons">
+<h2>Every button and knob</h2>
+<div class="scroll"><table id="all">
+<tr><th>Control</th><th>On a clip</th><th>On the HOME page</th><th>Elsewhere</th></tr>
+<tr><td><kbd>SELECT</kbd></td><td>Scene</td><td>Scene</td><td>Faceplate: page of knobs. Songs: song</td></tr>
+<tr><td><kbd>ALGORITHM</kbd></td><td>Note, then doodad</td><td>Doodad</td><td>Doodad</td></tr>
+<tr><td><kbd>PRESET</kbd></td><td>Sound</td><td>Sound</td><td>Sound. Nothing on the songs page</td></tr>
+<tr><td><kbd>MASTER</kbd></td><td>Volume</td><td>Volume</td><td>Volume</td></tr>
+<tr><td><kbd>KNOB 1</kbd></td><td>Clip length</td><td>Scene title</td><td>As the screen shows</td></tr>
+<tr><td><kbd>KNOB 2</kbd></td><td>Recording timing</td><td>Repeats</td><td>As the screen shows</td></tr>
+<tr><td><kbd>KNOB 3</kbd></td><td>Level</td><td>Tempo</td><td>As the screen shows</td></tr>
+<tr><td><kbd>KNOB 4</kbd></td><td>None</td><td>Move the scene</td><td>As the screen shows</td></tr>
+<tr><td><kbd>HOME</kbd></td><td>Open the HOME page</td><td>Zoom in</td><td>Chooser: cancel. Faceplate: back to the clip</td></tr>
+<tr><td><kbd>SEL</kbd></td><td>Tap: open the doodad. Hold: louder notes</td><td>Copy the scene</td><td>Part writer: write. Mixer: mute. Chooser: add. Songs: open</td></tr>
+<tr><td><kbd>EDIT</kbd></td><td>Sound knobs</td><td>Mixer</td><td>Part writer: key and chords</td></tr>
+<tr><td><kbd>SEQ</kbd></td><td>Remove the note. With none highlighted, twice clears the clip</td><td>Clear the clip. If it is empty, twice removes the scene</td><td>Faceplate: twice removes the doodad. Mixer: solo. Songs: twice removes the song</td></tr>
+<tr><td><kbd>SAVE</kbd></td><td>Copy the clip</td><td>Copy the clip</td><td>Songs: copy the song</td></tr>
+<tr><td><kbd>ARP</kbd></td><td>Undo</td><td>Undo</td><td>Undo. Songs: bring back a removed song</td></tr>
+<tr><td><kbd>LFO</kbd></td><td>Part writer</td><td>Part writer</td><td>Part writer: close it</td></tr>
+<tr><td><kbd>ENV</kbd></td><td>The doodad’s envelope page</td><td>The same</td><td>The same</td></tr>
+<tr><td><kbd>FX</kbd></td><td>The doodad’s space page</td><td>The same</td><td>The same</td></tr>
+<tr><td><kbd>GLO</kbd></td><td>Songs</td><td>Songs</td><td>Songs: close it</td></tr>
+<tr><td><kbd>PLAY</kbd></td><td>Loop the scene, or stop</td><td>Play the song, or stop</td><td>Songs: play the highlighted song</td></tr>
+<tr><td><kbd>REC</kbd></td><td>Record</td><td>Record in the highlighted clip</td><td>Record. Nothing on the songs page</td></tr>
+<tr><td><kbd>OCT −</kbd> <kbd>OCT +</kbd></td><td>Octave of the keys</td><td>The same</td><td>The same</td></tr>
+</table></div>
+<p>On a clip with a note highlighted, the four knobs change that note instead.</p>
+</section>
+
+<section class="band pink" id="browser">
+<h2>In the browser</h2>
+<p><a href="../">Open Doodads in a browser</a> and click the screen to start the sound. It works on a computer’s keyboard or with the mouse.</p>
+<div class="scroll"><table>
+<tr><th>On the FM-1</th><th>On the computer</th></tr>
+<tr><td><kbd>SELECT</kbd></td><td>Up and down arrows</td></tr>
+<tr><td><kbd>ALGORITHM</kbd></td><td>Left and right arrows. Hold one down to skip the notes</td></tr>
+<tr><td><kbd>PRESET</kbd></td><td>- and =</td></tr>
+<tr><td>Any knob</td><td>Scroll over it, or drag it up and down</td></tr>
+<tr><td><kbd>HOME</kbd></td><td>Tab</td></tr>
+<tr><td><kbd>EDIT</kbd></td><td>` (backquote)</td></tr>
+<tr><td><kbd>SEL</kbd></td><td>Shift</td></tr>
+<tr><td><kbd>SEQ</kbd></td><td>Delete (fn and Delete together on a Mac laptop)</td></tr>
+<tr><td><kbd>ARP</kbd></td><td>Backspace (the Delete key on a Mac)</td></tr>
+<tr><td><kbd>SAVE</kbd></td><td>0</td></tr>
+<tr><td><kbd>ENV</kbd> <kbd>LFO</kbd> <kbd>FX</kbd></td><td>7, 8 and 9</td></tr>
+<tr><td><kbd>GLO</kbd></td><td>1</td></tr>
+<tr><td><kbd>PLAY</kbd></td><td>Space</td></tr>
+<tr><td><kbd>REC</kbd></td><td>Enter</td></tr>
+<tr><td><kbd>OCT −</kbd> <kbd>OCT +</kbd></td><td>[ and ]</td></tr>
+<tr><td>The keys</td><td>The letters printed on the keys on the page</td></tr>
+</table></div>
+<p>Your songs are kept in that browser. Clearing the browser’s data for the site removes them. To keep a copy, or move songs to another browser, use “Save this song to a file” or “Save all songs to a file”. “Open a song file” brings them back.</p>
+<p>Only one tab can have Doodads open at a time.</p>
+</section>
+
+<section class="band green" id="fm1">
+<h2>On the FM-1</h2>
+<p>Install Doodads from <a href="../install/">the install page</a>, using Chrome or Edge and a USB cable. That page also explains how to put M-VAVE’s own firmware back.</p>
+<ul class="list">
+  <li>The first time, it opens the demo song. After that, it opens the song you changed last.</li>
+  <li>Songs are stored on the FM-1. Wait a second after your last change before you switch it off.</li>
+  <li>Your songs stay when you install a newer version of Doodads.</li>
+  <li>The lights on <kbd>PLAY</kbd>, <kbd>REC</kbd>, <kbd>HOME</kbd>, <kbd>EDIT</kbd> and <kbd>GLO</kbd> show what is on or open.</li>
+</ul>
+<h3>What it can’t do yet</h3>
+<ul class="list">
+  <li>It does not send or receive MIDI notes or clock.</li>
+  <li>Songs can’t be copied between the FM-1 and a computer.</li>
+  <li>The computer should be able to record the FM-1’s sound over the USB cable. Nobody has tested this with Doodads yet.</li>
+</ul>
+</section>
+
+<section class="band yellow" id="trouble">
+<h2>If something goes wrong</h2>
+<div class="scroll"><table>
+<tr><th>What you see or hear</th><th>What to do</th></tr>
+<tr><td>A doodad makes no sound</td><td>It may be muted, or another one may be soloed. The line near the bottom of the clip page says which. Open the mixer to change it.</td></tr>
+<tr><td>Some keys do nothing on Thumper</td><td>Only the first eleven white keys play drums.</td></tr>
+<tr><td>“This doodad has no envelope”</td><td>Thumper has no envelope page. Use decay on its kit page instead.</td></tr>
+<tr><td>“Drums only copy to drums”</td><td>Move to a Thumper clip, or press <kbd>SEQ</kbd> to cancel the copy.</td></tr>
+<tr><td>“The song is full”</td><td>The song has reached 32 scenes or 2,048 notes, or the change would take it past that. Remove something, or start another song.</td></tr>
+<tr><td>“No room. Remove a song to save”</td><td>Remove a song you don’t need. The song you are working on is not saved until you do.</td></tr>
+<tr><td>“The shelf is full”</td><td>There is no room for another song. Remove one first.</td></tr>
+<tr><td>Fewer notes sound at once on the FM-1</td><td>In very busy scenes the FM-1 makes Squelcher’s filter simpler, then plays at most eight notes at once until it catches up. Shorter releases help.</td></tr>
+<tr><td>The FM-1 crashes</td><td>Don’t switch it off. Connect it by USB and use “Read the crash report” on <a href="../install/">the install page</a>.</td></tr>
+<tr><td>The FM-1 no longer starts</td><td>See “Back to the stock firmware” on <a href="../install/">the install page</a>.</td></tr>
+</table></div>
+<p>Report anything else at <a href="https://github.com/goodgord/doodads/issues">github.com/goodgord/doodads/issues</a>.</p>
+</section>
+</main>
+<footer class="band ink"><p><a href="../">Play it in your browser</a> · <a href="../install/">Install it on an FM-1</a> · <a href="https://github.com/goodgord/doodads">github.com/goodgord/doodads</a></p><p>M-VAVE and FM-1 are trademarks of their respective owners. Doodads is not connected with M-VAVE.</p></footer>
+</body>
+</html>
