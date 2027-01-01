@@ -7,7 +7,8 @@ length.
 It runs in a browser. It also runs on a real FM-1, where version 0.2 has played five busy tracks
 without glitches. That version is still being tested.
 
-- [Play it in a browser](https://goodgord.github.io/doodads/)
+- [What it is, with pictures](https://goodgord.github.io/doodads/)
+- [Play it in a browser](https://goodgord.github.io/doodads/play/)
 - [Install it on an FM-1](https://goodgord.github.io/doodads/install/), using Chrome or Edge and a USB cable
 - [Read the manual](https://goodgord.github.io/doodads/manual/)
 
@@ -17,7 +18,7 @@ without glitches. That version is still being tested.
 
 ## Try it
 
-Play it at <https://goodgord.github.io/doodads/>. To run it on your own computer instead, read on.
+Play it at <https://goodgord.github.io/doodads/play/>. To run it on your own computer instead, read on.
 
 On a Mac, with clang, Python 3 and Rust installed:
 
@@ -25,7 +26,7 @@ On a Mac, with clang, Python 3 and Rust installed:
 ./build.sh play
 ```
 
-Open <http://localhost:8137/doodads.html> and click the screen. The page lists the keys. Your songs are saved in the
+Open <http://localhost:8137/play/> and click the screen. The page lists the keys. Your songs are saved in the
 browser as you work. The buttons under the instrument save them to files and open them again, which is how to move songs to
 another browser or computer. Only one tab can have Doodads open at a time.
 
@@ -87,7 +88,7 @@ A new song starts with the first four. A song holds up to eight, with at most tw
 
 ## Build and test
 
-`./build.sh test` builds everything for this computer and runs the tests. `./build.sh web` builds `dist/doodads.html`.
+`./build.sh test` builds everything for this computer and runs the tests. `./build.sh web` builds `dist/play/index.html`.
 Both need clang and Python 3. The browser build also needs a WebAssembly linker, and finds the one Rust installs.
 
 | Folder | What is in it |
@@ -102,7 +103,7 @@ Both need clang and Python 3. The browser build also needs a WebAssembly linker,
 | `web/` | the browser page |
 | `vendor/loom/` | LOOM-8's sound code, unchanged. `tools/vendor_loom.sh` copies it from a LOOM-8 checkout |
 
-`./build.sh manual` makes the manual, `dist/manual/index.html`, from `web/manual.html`. `tools/manual.c` runs the instrument to take
+`./build.sh manual` makes the front page and the manual, `dist/index.html` and `dist/manual/index.html`, from `web/`. `tools/manual.c` runs the instrument to take
 the screens and list the sounds. It also plays the steps of the manual's first song, and stops if one does something else.
 
 ## The FM-1 version

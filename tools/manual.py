@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
-"""The manual, in one HTML file: manual.py SCREENS_DIR VERSION OUT.html
-web/manual.html with the screens and lists that tools/manual.c took from the instrument."""
+"""The site's front page and the manual, each in one HTML file: manual.py SCREENS_DIR VERSION OUT_DIR
+web/index.html and web/manual.html with the screens and lists that tools/manual.c took from the instrument."""
 import base64, html, re, struct, sys, zlib
 from pathlib import Path
 import look
@@ -61,7 +61,7 @@ ABOUT = {"Thumper": "Drums.", "Squelcher": "Acid bass. It plays one note at a ti
          "Swirler": "An organ with a spinning speaker.", "Twanger": "Plucked, bowed and blown sounds.",
          "Clanger": "Metal, glass and wood.", "Crooner": "Voices.", "Fistful": "A whole chord from every key."}
 FULL = {"ltom": "low tom", "htom": "high tom", "open": "open hat", "fm": "FM", "accent de": "accent decay"}
-cards, styles = "", {}
+cards, faces, styles = "", "", {}
 for i, d in enumerate(doods):
     t = d["title"]
     own = [(p, k) for p, k in d["page"] if i < 2 or p not in SHARED]
@@ -69,18 +69,22 @@ for i, d in enumerate(doods):
     cards += (f'<div class="dood">{shot(f"face{i}", "", t + "’s faceplate")}<div><h3>{t}</h3><p>{ABOUT[t]} {KNOBS[t]}</p>'
               f'<p><strong>{"Its pages" if i < 2 else "Its own pages" if len(own) > 1 else "Its own page"}</strong></p><ul class="list">{rows}</ul>'
               f'<p><strong>{len(d["sound"])} {"kits" if i == 0 else "sounds"}</strong><br>{", ".join(d["sound"])}</p></div></div>\n')
+    faces += shot(f"face{i}", f"<strong>{t}</strong>{ABOUT[t]}", t + "’s faceplate") + "\n"
     styles.setdefault(tuple(d["style"]), []).append(t)
-page = (look.ROOT / "web/manual.html").read_text(encoding="utf-8")
 rows = "\n".join(f"<tr><td>{'The others' if len(who) > 2 else ', '.join(who)}</td><td>{', '.join(s)}</td></tr>" for s, who in sorted(styles.items(), key=lambda x: len(x[1]) > 2))
-for key, val in {"LOOK": look.css(), "VERSION": version, "DOODADS": cards, "STYLES": rows, "DRUMS": listed([FULL.get(x, x) for x in drums], "and"),
-                 "TITLES": listed(titles)}.items():
-    page = page.replace(f"@@{key}@@", val)
-page = re.sub(r"@@SHOT ([\w-]+)\|(.*?)@@", lambda m: shot(m[1], m[2], "The screen: " + m[2]), page)
-if "@@" in re.sub(r"base64,[^\")]*", "", page):
-    sys.exit("web/manual.html has a part that was not filled in")
-ids = set(re.findall(r'id="([\w-]+)"', page))
-if missing := set(re.findall(r'href="#([\w-]+)"', page)) - ids:
-    sys.exit(f"web/manual.html links to parts it does not have: {missing}")
-out.parent.mkdir(parents=True, exist_ok=True)
-out.write_text(page, encoding="utf-8")
-print(f"{out}: {len(page) // 1024} KB")
+PARTS = {"LOOK": look.css(), "VERSION": version, "RELEASE": f"https://github.com/goodgord/doodads/releases/tag/v{version}", "DOODADS": cards, "FACES": faces,
+         "STYLES": rows, "DRUMS": listed([FULL.get(x, x) for x in drums], "and"), "TITLES": listed(titles)}
+ALT = {"songs": "Two songs on the shelf, shown as cassettes", "home": "The demo song: four doodads across, five scenes down", "write-beat": "A drum beat Doodads wrote",
+       "record": "Recording a tune", "mixer": "The mixer, with four doodads", "two-scenes": "A song with a verse, and a chorus that plays twice"}
+for name, to in (("index", out / "index.html"), ("manual", out / "manual/index.html")):
+    page = (look.ROOT / f"web/{name}.html").read_text(encoding="utf-8")
+    for key, val in PARTS.items():
+        page = page.replace(f"@@{key}@@", val)
+    page = re.sub(r"@@SHOT ([\w-]+)\|(.*?)@@", lambda m: shot(m[1], m[2], "The screen: " + m[2] if m[2] else ALT[m[1]]), page)
+    if "@@" in re.sub(r"base64,[^\")]*", "", page):
+        sys.exit(f"web/{name}.html has a part that was not filled in")
+    if missing := set(re.findall(r'href="#([\w-]+)"', page)) - set(re.findall(r'id="([\w-]+)"', page)):
+        sys.exit(f"web/{name}.html links to parts it does not have: {missing}")
+    to.parent.mkdir(parents=True, exist_ok=True)
+    to.write_text(page, encoding="utf-8")
+    print(f"{to}: {len(page) // 1024} KB")

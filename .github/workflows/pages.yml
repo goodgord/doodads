@@ -1,4 +1,4 @@
-# Publishes dist/ as the site https://goodgord.github.io/doodads/: the browser version, and the page that installs the FM-1 version
+# Publishes dist/ as the site https://goodgord.github.io/doodads/: the front page, the browser version, the manual, and the page that installs the FM-1 version
 name: Publish the playable page
 on:
   push:
@@ -19,9 +19,8 @@ jobs:
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
-      - run: cp -R dist site && mv site/doodads.html site/index.html
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: site
+          path: dist
       - id: deploy
         uses: actions/deploy-pages@v4

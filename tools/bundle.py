@@ -5,5 +5,6 @@ import base64, json, pathlib, sys
 import look
 wasm, web, out = map(pathlib.Path, sys.argv[1:])
 js = json.dumps((web / "worklet.js").read_text()).replace("</", "<\\/")
-page = (web / "index.html").read_text().replace("@@LOOK@@", look.css()).replace("@@WORKLET@@", js).replace("@@WASM@@", base64.b64encode(wasm.read_bytes()).decode())
+page = (web / "play.html").read_text().replace("@@LOOK@@", look.css()).replace("@@WORKLET@@", js).replace("@@WASM@@", base64.b64encode(wasm.read_bytes()).decode())
+out.parent.mkdir(parents=True, exist_ok=True)
 out.write_text(page)

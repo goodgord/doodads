@@ -4,240 +4,113 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Doodads</title>
+<title>Doodads: write whole songs on your FM-1</title>
+<meta name="description" content="Free firmware for the M-VAVE FM-1 that helps you write whole songs. You can also play it in your browser.">
+<meta property="og:title" content="Doodads: write whole songs on your FM-1">
+<meta property="og:description" content="Free firmware for the M-VAVE FM-1 that helps you write whole songs. You can also play it in your browser.">
+<meta property="og:url" content="https://goodgord.github.io/doodads/">
 <style>
 @@LOOK@@
-.band > * { max-width: 900px; }
-#head { display: flex; flex-wrap: wrap; gap: 0 24px; align-items: baseline; }
-#head h1, #head p { margin-bottom: 24px; }
-#panel { display: grid; gap: 24px; touch-action: none; user-select: none; -webkit-user-select: none; }
-#top { display: grid; grid-template-columns: minmax(96px, 1fr) minmax(0, 496px) minmax(96px, 1fr); gap: 16px; align-items: center; }
-#shot { position: relative; }
-#start { position: absolute; inset: 8px; background: #14161AE6; border: 0; border-radius: 4px; color: var(--paper); font: 700 32px/40px "Doodads Screen", ui-monospace, monospace; padding: 24px; cursor: pointer; }
-.col { display: grid; gap: 32px; justify-items: center; }
-.knobs { display: grid; grid-template-columns: repeat(4, 1fr); justify-items: center; }
-.knob { display: grid; justify-items: center; gap: 8px; font-weight: 700; line-height: 20px; text-align: center; }
-.dial { width: 64px; height: 64px; border-radius: 50%; background: var(--paper); border: 6px solid var(--ink); position: relative; cursor: ns-resize; padding: 0; }
-.dial::after { content: ""; position: absolute; left: 50%; top: 3px; width: 6px; height: 18px; margin-left: -3px; background: var(--red); transform-origin: 3px 23px; transform: rotate(var(--a, 0deg)); }
-.btns { display: flex; flex-wrap: wrap; gap: 12px 10px; justify-content: center; }
-.btns .cap { padding: 4px 10px; }
-.cap small { font-size: 16px; font-weight: 400; margin-left: 8px; }
-#keys { position: relative; height: 144px; background: var(--ink); border: 8px solid var(--ink); border-radius: 10px; }
-.key { position: absolute; border: 2px solid var(--ink); border-radius: 0 0 6px 6px; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 6px; cursor: pointer; }
-.key.w { background: var(--paper); top: 0; bottom: 0; }
-.key.b { background: var(--ink); color: var(--paper); top: 0; height: 60%; z-index: 1; }
-.key.on { background: var(--red); color: var(--ink); }
-#song { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
-#help { columns: 2 320px; column-gap: 40px; padding: 0; list-style: none; }
-#help li { break-inside: avoid; margin-bottom: 16px; }
-@media (max-width: 560px) { #top { grid-template-columns: 1fr 1fr; } #shot { grid-column: 1 / -1; grid-row: 1; } .col { grid-auto-flow: column; gap: 8px; } .col .knob { max-width: 88px; } .dial { width: 48px; height: 48px; border-width: 5px; } .dial::after { height: 13px; transform-origin: 3px 16px; } .key { font-size: 0; } }
+.band > * { max-width: 1000px; }
+.band > p, .band > ul { padding-right: 240px; }
+#hero { display: grid; grid-template-columns: 496px 1fr; gap: 40px; align-items: center; }
+#hero .shot img { width: 100%; height: auto; }
+.shot { background: var(--ink); border: 8px solid var(--ink); border-radius: 10px; }
+.shot img { display: block; width: 240px; height: 240px; image-rendering: pixelated; }
+figure { margin: 0; }
+a.cap { display: inline-block; text-decoration: none; }
+a.cap:hover { background: var(--yellow); color: var(--ink); }
+#hero .cap { margin: 8px 12px 13px 0; }
+.with { display: grid; grid-template-columns: 1fr 256px; gap: 32px; align-items: center; }
+.with > div > :last-child { margin-bottom: 0; }
+#make { display: grid; grid-template-columns: 1fr 1fr; gap: 48px 40px; }
+#make > div { display: grid; grid-template-columns: 256px 1fr; gap: 24px; align-items: start; }
+h3 { font: 700 16px/24px "Doodads Screen", ui-monospace, Menlo, monospace; margin-bottom: 8px; }
+#make p { margin: 0; }
+#faces { display: grid; grid-template-columns: repeat(5, 1fr); gap: 32px 20px; }
+#faces .shot { border: 0; border-radius: 6px; overflow: hidden; }
+#faces img { width: 100%; height: auto; image-rendering: auto; }
+#faces figcaption { margin-top: 8px; }
+#faces strong { display: block; }
+#go { display: grid; gap: 24px; margin-top: 0; }
+#go > div { display: grid; grid-template-columns: 256px 1fr; gap: 8px 32px; align-items: center; }
+#go dd { margin: 0; } #go .cap { width: 100%; }
+.list { padding-left: 32px; } .list li { margin-bottom: 12px; }
+@media (max-width: 1040px) { #make { grid-template-columns: 1fr; } #hero { grid-template-columns: 256px 1fr; } .band > p, .band > ul { padding-right: 0; } }
+@media (max-width: 760px) { #hero, .with { grid-template-columns: minmax(0, 1fr); gap: 32px; } #hero .shot { max-width: 256px; } .with .shot { width: 256px; } #faces { grid-template-columns: 1fr 1fr; } #go > div { grid-template-columns: 1fr; } }
+@media (max-width: 480px) { #make > div { grid-template-columns: 1fr; } #make .shot { width: 256px; } }
 </style>
 </head>
 <body>
 <main>
-<section class="band pink">
-<div id="head"><h1>Doodads</h1><p class="big">Write whole songs.</p></div>
-<div id="panel">
-  <div id="top">
-    <div class="col" id="left"></div>
-    <div id="shot" class="screen"><canvas id="cv" width="240" height="240" role="img" aria-label="The instrument's screen"></canvas><button id="start">Click to start</button></div>
-    <div class="col" id="right"></div>
+<header class="band orange"><div id="hero">
+  @@SHOT songs|@@
+  <div>
+    <h1>Doodads</h1>
+    <p class="big">Write whole songs<br>on your FM-1.</p>
+    <p>Free firmware for the M-VAVE FM-1. You can also play it in your browser.</p>
+    <p><a class="cap" href="play/">Play it in your browser</a><a class="cap" href="install/">Install it on an FM-1</a></p>
   </div>
-  <div class="knobs" id="k4"></div>
-  <div class="btns" id="btns"></div>
-  <div id="keys"></div>
+</div></header>
+
+<section class="band">
+<h2>What is it?</h2>
+<p>The FM-1 is a small synthesizer with keys, knobs and a screen. Its firmware is the software that runs on it, and you can replace it.</p>
+<p>Doodads is firmware for writing songs. It gives you ten instruments, and a way to turn a loop into a verse, a chorus and an ending. If you have used Korg Gadget, you will recognise the layout.</p>
+<p>You don’t need an FM-1 to try it. The browser version has the same instruments and the same screen.</p>
+</section>
+
+<section class="band pink"><div class="with"><div>
+<h2>How a song works</h2>
+<p>The instruments are called doodads. They run across the screen. Scenes such as verse and chorus run down it.</p>
+<p>Each doodad has a loop of notes in each scene. Copy a scene, change it, and you have the next part of the song.</p>
+<p>Zoom out to see the whole song. Zoom in to work on one loop.</p>
+</div>@@SHOT home|@@</div></section>
+
+<section class="band green">
+<h2>What you can do</h2>
+<div id="make">
+  <div>@@SHOT write-beat|@@<div><h3>Have a part written</h3><p>Press a button for a beat, a bassline, chords or a tune. Press it again for a different one. The parts follow the same key and chords.</p></div></div>
+  <div>@@SHOT record|@@<div><h3>Play your own</h3><p>Record on the keys while the scene loops. Then change any note’s pitch, start, length or loudness.</p></div></div>
+  <div>@@SHOT mixer|@@<div><h3>Mix it</h3><p>Set each doodad’s level, pan, echo and reverb. Mute one, or solo it.</p></div></div>
+  <div>@@SHOT two-scenes|@@<div><h3>Arrange it</h3><p>Copy scenes, repeat them and move them around. Songs save themselves as you work, and there is room for up to 32.</p></div></div>
 </div>
 </section>
-<section class="band yellow"><div id="song"><button class="plain cap" id="demo">Add the demo song</button><button class="plain cap" id="open">Open a song file</button><button class="plain cap" id="save">Save this song to a file</button><button class="plain cap" id="saveall">Save all songs to a file</button><input type="file" id="file" accept=".doodad" multiple hidden><span id="note" aria-live="polite">Your songs are saved in this browser as you go.</span></div></section>
-<section class="band">
-<h2>How to play</h2>
-<p>This is a short guide. <a href="manual/index.html">The manual</a> has pictures and a first song to follow.</p>
-<ul id="help">
-  <li><b>Up and down</b> move between scenes. Down from the last one asks about a new scene: Shift (SEL) copies, Delete (SEQ) starts empty, up cancels.</li>
-  <li><b>Left and right</b> step through the notes of a clip, then go on to the next doodad. Hold the key, or spin the ALGORITHM knob, to skip the notes.</li>
-  <li><b>With a note highlighted</b> the four knobs set its pitch, start, length and loudness. Delete (SEQ) removes it.</li>
-  <li><b>Tap Shift</b> (SEL) to open the doodad: its sounds and all its knobs. Up and down change the page of knobs. Delete (SEQ) twice removes the doodad.</li>
-  <li><b>Right from the last doodad</b> opens the chooser. Play the keys to try one, Shift (SEL) to add it, Tab (HOME) to cancel.</li>
-  <li><b>Enter</b> (REC) counts four beats, then records and loops. Press it again to stop recording and keep looping.</li>
-  <li><b>Space</b> (PLAY) loops the scene in view. On the HOME page it plays from there to the end of the song, then starts again. Press it again to stop.</li>
-  <li><b>Up or down while playing</b> picks the scene that comes next.</li>
-  <li><b>Tab</b> (HOME) shows the whole song. Going in or out while playing switches between looping the scene and playing the song. There the knobs set the scene's title, its repeats and the tempo, and KNOB 4 moves the scene up or down the song. Delete (SEQ) clears the highlighted clip. On an empty clip, Delete twice removes the scene.</li>
-  <li><b>Backquote on the HOME page</b> (EDIT) opens the mixer. Left and right choose a doodad. The knobs set its level, pan, echo and reverb. Shift (SEL) mutes it and Delete (SEQ) solos it. Backquote goes back to the song.</li>
-  <li><b>1</b> (GLO) shows all your songs, each on its own tape. Up and down choose one. Shift (SEL) opens it, Space (PLAY) plays it, 0 (SAVE) copies it, and Delete (SEQ) twice removes it. Backspace (ARP) brings back the last one removed. The knobs change its title and colour, and whether it loops or stops at its end. The empty tape at the end starts a new song. Songs save by themselves.</li>
-  <li><b>0</b> (SAVE) copies one clip. Press it on the clip, move to another scene or doodad, and press it again. It replaces what was there. Delete (SEQ) cancels.</li>
-  <li><b>Zoomed in, with no note highlighted,</b> KNOB 1 sets the clip's length, up to 16 bars. The new bars repeat the ones it had. KNOB 2 sets the recording's timing and KNOB 3 the doodad's level. Backquote (EDIT) switches the knobs to the sound, and back. Delete (SEQ) twice clears the clip.</li>
-  <li><b>8</b> (LFO) opens the part writer. Shift (SEL) writes a beat, a bassline, chords or a tune into the clip, and again for another. Backspace (ARP) goes back to the last one. The knobs set its style, how busy it is and how varied it is. Backquote (EDIT) shows the key and the chords. Written parts change to fit them. Notes you played stay as they are.</li>
-  <li><b>Backspace</b> (ARP) undoes the last recording, note change, copy or removal. Press it again to redo.</li>
-  <li><b>Hold Shift</b> (SEL) while you play for louder notes. On Squelcher they are accents.</li>
-  <li><b>Knobs:</b> scroll over one, or drag it up and down. <b>- and =</b> change the sound. <b>[ and ]</b> change the octave.</li>
-</ul>
+
+<section class="band ink">
+<h2>The ten doodads</h2>
+<p>A song can use up to eight. Each one has its own faceplate, its own sounds and its own knobs.</p>
+<div id="faces">
+@@FACES@@
+</div>
 </section>
-<section class="band orange"><h2>Got an M-VAVE FM-1?</h2><p><a href="install/index.html">Install Doodads on it</a>. It is a test version.</p></section>
+
+<section class="band yellow">
+<h2>Where to start</h2>
+<dl id="go">
+  <div><dt><a class="cap" href="play/">Play in your browser</a></dt><dd>Nothing to install. It works with a computer’s keyboard or mouse.</dd></div>
+  <div><dt><a class="cap" href="install/">Install on an FM-1</a></dt><dd>You need Chrome or Edge, and a USB cable. The page also explains how to go back to M-VAVE’s firmware.</dd></div>
+  <div><dt><a class="cap" href="manual/">Read the manual</a></dt><dd>It has a first song to follow, and a list of what every button does.</dd></div>
+  <div><dt><a class="cap" href="@@RELEASE@@">Release notes</a></dt><dd>What to know about version @@VERSION@@, with the install file and the source code.</dd></div>
+</dl>
+</section>
+
+<section class="band purple">
+<h2>Before you install it</h2>
+<p>Version @@VERSION@@ is a test version.</p>
+<ul class="list">
+  <li>It has been tried on one FM-1, which was running the H1 firmware before. Nobody has tried installing it over M-VAVE’s own firmware yet.</li>
+  <li>Installing it replaces the firmware on your FM-1. Anything saved in that firmware may be lost, so save your work first.</li>
+  <li>It does not send or receive MIDI yet.</li>
+  <li>Songs can’t be copied between the FM-1 and a computer yet.</li>
+</ul>
+<p>If something goes wrong, please <a href="https://github.com/goodgord/doodads/issues">report it on GitHub</a>.</p>
+</section>
 </main>
-<footer class="band ink"><p>Free and open source. <a href="https://github.com/goodgord/doodads">github.com/goodgord/doodads</a></p></footer>
-<script>
-const WASM = "@@WASM@@", WORKLET = @@WORKLET@@;
-const $ = (i) => document.getElementById(i), OLD = "doodads.song", TAPE = "doodads.tape.", DECK = "doodads.deck", MOVED = "doodads.moved", PLACES = 32;
-let port = null;
-const send = (m) => port && port.postMessage(m);
-const un64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
-const to64 = (b) => { let s = ""; for (let i = 0; i < b.length; i += 4096) s += String.fromCharCode(...b.subarray(i, i + 4096)); return btoa(s); };
-
-const cx = $("cv").getContext("2d"), img = cx.createImageData(240, 240), out = new Uint32Array(img.data.buffer);
-const rgb = new Uint32Array(65536);
-for (let c = 0; c < 65536; c++) {
-  const r = c >> 11, g = c >> 5 & 63, b = c & 31;
-  rgb[c] = 0xFF000000 | (b << 3 | b >> 2) << 16 | (g << 2 | g >> 4) << 8 | (r << 3 | r >> 2);
-}
-let shown = null;
-function paint() {
-  if (shown) { for (let i = 0; i < 57600; i++) out[i] = rgb[shown[i]]; cx.putImageData(img, 0, 0); shown = null; }
-  requestAnimationFrame(paint);
-}
-
-let starting = false, locked = false;
-const tell = (t) => { $("note").textContent = t; };
-async function start() {
-  if (starting) return;
-  if (!window.isSecureContext) { $("start").textContent = "This browser only plays sound from a web address. Run ./build.sh play instead."; return; }
-  starting = true;
-  try {
-    const ac = new AudioContext({ sampleRate: 44100, latencyHint: "interactive" });
-    const url = URL.createObjectURL(new Blob([WORKLET], { type: "text/javascript" }));
-    await ac.audioWorklet.addModule(url);
-    /* one tab at a time: two would write over each other's songs */
-    if (!locked && navigator.locks) locked = await new Promise((done) => {
-      navigator.locks.request("doodads", { ifAvailable: true }, (l) => { done(!!l); return l && new Promise(() => {}); }).catch(() => done(true));
-    });
-    if (!locked && navigator.locks) { ac.close(); starting = false; $("start").textContent = "Doodads is open in another tab. Close that one, then click here."; return; }
-    const songs = [];
-    let deck = -1, old = null;
-    try {
-      for (let i = 0; i < PLACES; i++) { const t = localStorage.getItem(TAPE + i); if (t) songs.push([i, un64(t)]); }
-      deck = Number(localStorage.getItem(DECK) ?? -1);
-      const t = localStorage.getItem(OLD);           /* from when there was one song: it goes on the shelf, and the old copy is left alone */
-      if (t && !localStorage.getItem(MOVED)) old = un64(t);
-    } catch {}
-    const seed = crypto.getRandomValues(new Uint32Array(1))[0];
-    const node = new AudioWorkletNode(ac, "doodads", { numberOfInputs: 0, outputChannelCount: [2], processorOptions: { wasm: un64(WASM), songs, deck, old, seed } });
-    node.onprocessorerror = () => { $("note").textContent = "The sound engine stopped. Reload the page to start it again."; };
-    node.port.onmessage = ({ data: m }) => {
-      if (m.px) shown = m.px;
-      if ("place" in m) try {
-        if (m.song) { localStorage.setItem(TAPE + m.place, to64(m.song)); if (old) localStorage.setItem(MOVED, "1"); }
-        else localStorage.removeItem(TAPE + m.place);
-      } catch { tell("This browser would not save the song. Save it to a file."); }
-      if ("deck" in m) try { localStorage.setItem(DECK, m.deck); } catch {}
-      if ("demo" in m) tell(m.demo ? "The demo song is added." : "There is no room for another song.");
-      if ("opened" in m) tell(m.opened === m.of ? (m.of > 1 ? m.of + " songs added." : "The song is added.") : m.opened + " of " + m.of + " added. The rest did not fit, or are not Doodads songs.");
-      if (m.file) {
-        if (!m.file.length) { tell("There is nothing in this song to save yet."); return; }
-        const a = document.createElement("a"), url = URL.createObjectURL(new Blob([m.file]));
-        a.href = url; a.download = m.title + ".doodad"; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
-      }
-    };
-    node.connect(ac.destination);
-    port = node.port;
-    await ac.resume();
-    $("start").remove();
-    paint();
-  } catch (e) {
-    starting = false;
-    $("start").textContent = "Could not start: " + e.message;
-  }
-}
-$("start").onclick = start;
-
-/* knobs: scroll, drag, or the arrow keys when one has the focus */
-const dial = (box, title, turn) => {
-  const w = document.createElement("div"), d = document.createElement("button");
-  w.className = "knob"; d.className = "dial"; d.setAttribute("aria-label", title); w.append(d, title); $(box).append(w);
-  let a = 0, acc = 0, y = null;
-  const step = (n) => { if (n) { a += n * 14; d.style.setProperty("--a", a + "deg"); turn(n); } };
-  const move = (v, per) => { acc += v; const n = Math.trunc(acc / per); acc -= n * per; step(n); };
-  d.addEventListener("wheel", (e) => { e.preventDefault(); move(-e.deltaY, 24); }, { passive: false });
-  d.onpointerdown = (e) => { y = e.clientY; d.setPointerCapture(e.pointerId); };
-  d.onpointermove = (e) => { if (y !== null) { move(y - e.clientY, 7); y = e.clientY; } };
-  d.onpointerup = d.onpointercancel = () => { y = null; };
-  d.onkeydown = (e) => { const n = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[e.key]; if (n) { e.preventDefault(); e.stopPropagation(); step(n); } };
-};
-const enc = (i) => (n) => send({ k: "enc", i, n });
-let master = 0.8;
-dial("left", "SELECT: scene", enc(0)); dial("left", "ALGORITHM: doodad", enc(1));
-dial("right", "PRESET: sound", enc(2));
-dial("right", "MASTER: volume", (n) => { master = Math.min(1.25, Math.max(0, master + n * 0.05)); send({ k: "master", v: master }); });
-for (let i = 0; i < 4; i++) dial("k4", "KNOB " + (i + 1), enc(3 + i));
-
-/* buttons, in the firmware's numbers */
-const BTN = [["HOME", 6, "tab"], ["EDIT", 4, "`"], ["SEL", 1, "shift"], ["SAVE", 7, "0"], ["SEQ", 9, "del"], ["ENV", 2, "7"], ["LFO", 3, "8"], ["FX", 0, "9"], ["GLO", 5, "1"], ["ARP", 8, "backspace"], ["PLAY", 10, "space"], ["REC", 11, "enter"], ["OCT -", 12, "["], ["OCT +", 13, "]"]];
-const btnEl = {}, hold = new Map();
-const press = (i, on) => { btnEl[i].classList.toggle("on", on); send({ k: "button", i, on }); };
-for (const [t, i, key] of BTN) {
-  const b = btnEl[i] = document.createElement("button");
-  b.className = "btn cap"; b.innerHTML = t + "<small>" + key + "</small>"; $("btns").append(b);
-  b.onpointerdown = (e) => { b.setPointerCapture(e.pointerId); press(i, true); };
-  b.onpointerup = b.onpointercancel = () => press(i, false);
-  b.onclick = (e) => { if (e.detail === 0) { press(i, true); press(i, false); } };
-}
-
-/* the keys, F3 to G5 */
-const TYPE = ["KeyZ", "KeyS", "KeyX", "KeyD", "KeyC", "KeyF", "KeyV", "KeyB", "KeyH", "KeyN", "KeyJ", "KeyM", "Comma", "KeyL", "Period", "Semicolon", "Slash", "Quote", "KeyQ", "KeyW", "Digit3", "KeyE", "Digit4", "KeyR", "KeyT", "Digit6", "KeyY"];
-const FACE = "zsxdcfvbhnjm,l.;/'qw3e4rt6y", BLACK = new Set([1, 3, 5, 8, 10, 13, 15, 17, 20, 22, 25]);
-const keyEl = [], who = Array.from({ length: 27 }, () => new Set());
-const note = (k, on, by) => {
-  const s = who[k], was = s.size > 0;
-  on ? s.add(by) : s.delete(by);
-  if (was !== s.size > 0) { keyEl[k].classList.toggle("on", !was); send({ k: "key", i: k, on: !was }); }
-};
-for (let k = 0, w = 0; k < 27; k++) {
-  const d = keyEl[k] = document.createElement("div"), u = 100 / 16;
-  d.className = "key " + (BLACK.has(k) ? "b" : "w"); d.textContent = FACE[k];
-  if (BLACK.has(k)) { d.style.left = (w * u - u * 0.31) + "%"; d.style.width = u * 0.62 + "%"; }
-  else { d.style.left = w * u + "%"; d.style.width = u + "%"; w++; }
-  $("keys").append(d);
-}
-const under = new Map();
-const slide = (e) => {
-  const el = document.elementFromPoint(e.clientX, e.clientY), k = keyEl.indexOf(el), was = under.get(e.pointerId);
-  if (k === was) return;
-  if (was >= 0) note(was, false, e.pointerId);
-  if (k >= 0) note(k, true, e.pointerId);
-  under.set(e.pointerId, k);
-};
-$("keys").onpointerdown = (e) => { e.preventDefault(); $("keys").setPointerCapture(e.pointerId); slide(e); };
-$("keys").onpointermove = (e) => { if (under.has(e.pointerId)) slide(e); };
-$("keys").onpointerup = $("keys").onpointercancel = (e) => { const k = under.get(e.pointerId); if (k >= 0) note(k, false, e.pointerId); under.delete(e.pointerId); };
-
-const KB = { Digit0: 7, Digit1: 5, Digit7: 2, Digit8: 3, Digit9: 0, Tab: 6, Backquote: 4, ShiftLeft: 1, ShiftRight: 1, Delete: 9, Backspace: 8, Space: 10, Enter: 11, BracketLeft: 12, BracketRight: 13 };
-const TURN = { ArrowLeft: [1, -1], ArrowRight: [1, 1], ArrowUp: [0, -1], ArrowDown: [0, 1], Minus: [2, -1], Equal: [2, 1] };
-addEventListener("keydown", (e) => {
-  if (e.metaKey || e.ctrlKey || e.altKey || !port) return;
-  const k = TYPE.indexOf(e.code);
-  if (k < 0 && !(e.code in KB) && !(e.code in TURN)) return;
-  /* Tab, Space and Enter keep their usual jobs while a control outside the instrument has the focus */
-  if (["Tab", "Space", "Enter"].includes(e.code) && document.activeElement.classList.contains("plain")) return;
-  e.preventDefault();
-  if (e.repeat && !(e.code in TURN)) return;
-  if (k >= 0) note(k, true, e.code);
-  else if (e.code in TURN) enc(TURN[e.code][0])(TURN[e.code][1]);
-  else if (!hold.has(e.code)) { hold.set(e.code, KB[e.code]); press(KB[e.code], true); }
-});
-const up = (code) => {
-  const k = TYPE.indexOf(code);
-  if (k >= 0) note(k, false, code);
-  else if (hold.has(code)) { press(hold.get(code), false); hold.delete(code); }
-};
-addEventListener("keyup", (e) => up(e.code));
-addEventListener("blur", () => { TYPE.forEach(up); [...hold.keys()].forEach(up); });
-
-const act = (id, f) => { $(id).onclick = async () => { $(id).blur(); if (!port) await start(); if (port) f(); }; };
-act("demo", () => send({ k: "demo" })); act("save", () => send({ k: "save" })); act("saveall", () => send({ k: "save", all: true }));
-$("open").onclick = () => { $("open").blur(); $("file").click(); };
-$("file").onchange = async () => {
-  if (!port) await start();
-  if (port) for (const f of $("file").files) send({ k: "open", b: new Uint8Array(await f.arrayBuffer()) });
-  $("file").value = "";
-};
-</script>
+<footer class="band ink">
+<p>Free and open source. <a href="https://github.com/goodgord/doodads">github.com/goodgord/doodads</a></p>
+<p>The sounds come from <a href="https://github.com/charlesvestal/fm1-loom">LOOM-8</a> by Charles Vestal. The FM-1 version is built on <a href="https://github.com/tidelands/fm1-base">fm1-base</a> and <a href="https://github.com/hugelton/felucca-bsp">felucca-bsp</a>. <a href="firmware/licences/">Licences</a></p>
+<p>M-VAVE and FM-1 are trademarks of their respective owners. Doodads is not connected with M-VAVE or Korg.</p>
+</footer>
 </body>
 </html>

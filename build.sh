@@ -1,9 +1,9 @@
 #!/bin/bash
 # SPDX-License-Identifier: GPL-3.0-only
 #   ./build.sh test    build for this computer and run the tests
-#   ./build.sh web     build the browser version: dist/doodads.html, one file
-#   ./build.sh manual  make the manual: dist/manual/index.html, with screens taken from the instrument
-#   ./build.sh play    serve it on this computer only, at http://localhost:8137/doodads.html
+#   ./build.sh web     build the browser version: dist/play/index.html, one file
+#   ./build.sh manual  make the front page and the manual, with screens taken from the instrument: dist/index.html, dist/manual/
+#   ./build.sh play    serve the site on this computer only: the browser version is at http://localhost:8137/play/
 #   ./build.sh fm1     build for the FM-1 (README.md says what it needs)
 #   ./build.sh fm1 0.2  the same as version 0.2, with a page to install it from, in dist/
 #   ./build.sh fm1install  show the whole site on this computer only, at http://localhost:8138/install/
@@ -46,14 +46,14 @@ web)
     compile build/web clang --target=wasm32 -O2 -ffp-contract=off -nostdlibinc -Iweb/libc -mbulk-memory
     clang --target=wasm32 -O2 -nostdlibinc -Iweb/libc -mbulk-memory -fno-builtin -Wall -Wextra -Werror $INC -c web/web.c -o build/web/_web.o
     "$LD" --no-entry --gc-sections --export-dynamic -z stack-size=262144 build/web/*.o -o build/doodads.wasm
-    python3 tools/bundle.py build/doodads.wasm web dist/doodads.html
-    ls -l build/doodads.wasm dist/doodads.html ;;
+    python3 tools/bundle.py build/doodads.wasm web dist/play/index.html
+    ls -l build/doodads.wasm dist/play/index.html ;;
 manual)
     M=build/manual; mkdir -p $M/o; rm -f $M/*.ppm
     compile $M/o cc -O2 -ffp-contract=off
     cc -O2 -Wall -Wextra $INC tools/manual.c $M/o/*.o -o $M/manual -lm
     $M/manual $M
-    python3 tools/manual.py $M "${2:-0.2}" dist/manual/index.html ;;
+    python3 tools/manual.py $M "${2:-0.2}" dist ;;
 fm1|fm1sim)
     # the FM-1 build and its simulator, on fm1-base in .toolchain/ (README.md). The compiler sees only a copy of the sources
     T=build/fm1/$1; mkdir -p "$T"
@@ -88,12 +88,11 @@ release)
     tar -czf "$R/$S.tar.gz" -C "$R" "$S"; rm -rf "${R:?}/$S"
     (cd "$R" && shasum -a 256 doodads-* > SHA256SUMS && cat SHA256SUMS) ;;
 fm1install)
-    rm -rf build/site; cp -R dist build/site; mv build/site/doodads.html build/site/index.html      # as .github/workflows/pages.yml does
     echo "Open http://localhost:8138/install/ in Chrome (Control-C stops it)"
-    exec python3 -m http.server 8138 --bind 127.0.0.1 --directory build/site ;;
+    exec python3 -m http.server 8138 --bind 127.0.0.1 --directory dist ;;
 play)
-    [ -f dist/doodads.html ] || "$0" web
-    echo "Open http://localhost:8137/doodads.html (Control-C stops it)"
+    [ -f dist/play/index.html ] || "$0" web
+    echo "Open http://localhost:8137/play/ (Control-C stops it)"
     exec python3 -m http.server 8137 --bind 127.0.0.1 --directory dist ;;
 *) sed -n 3,13p "$0"; exit 2 ;;
 esac
